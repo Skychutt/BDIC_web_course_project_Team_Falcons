@@ -212,6 +212,7 @@ function renderGroups(items, bootstrap, source, filters) {
 }
 export async function renderDiscover(ctx) {
   const { root, api, bootstrap, params, user, navigate } = ctx;
+  const searchHash = location.hash;
   let f = filtersFrom(params),
     source = null;
   if (params.get("source_booking_id")) {
@@ -249,6 +250,16 @@ export async function renderDiscover(ctx) {
   }
   const seatFilters = showtimeFilters(query);
   const data = reversedTimeRange(f.start_from, f.start_to) ? null : await api.request("/screenings?" + query);
+  const pageCount = data ? Math.ceil(data.total / data.page_size) : 0;
+  if (pageCount > 0 && data.page > pageCount) {
+    if (root.isConnected && location.hash === searchHash) {
+      const corrected = new URLSearchParams(params);
+      corrected.set("page", String(pageCount));
+      location.replace("#/discover?" + corrected);
+      ctx.toast(tx(`Results changed. Showing page ${pageCount}.`, `场次已更新，已转到第 ${pageCount} 页。`));
+    }
+    return;
+  }
   const dates = [
     ...new Set([
       beijingDate(),
@@ -285,7 +296,6 @@ export async function renderDiscover(ctx) {
     root.innerHTML = `${catalogue}<div class="page-heading showtimes-heading"><div><p class="eyebrow">${source ? tx("A CHANGE OF PLANS", "改签") : tx("ON THE BIG SCREEN · BEIJING", "大银幕 · 北京")}</p><${headingTag}>${source ? tx("Find your next screening.", "找到下一场。") : tx("Find your next screening", "找到下一场")}</${headingTag}><p class="muted">${source ? tx("Choose a new time. Your current tickets stay valid until the change is confirmed.", "选择新的时间。在改签确认之前，原来的票仍然有效。") : tx("The right film. Your favourite cinema. A seat for everyone.", "合适的影片。熟悉的影院。每个人都有座位。")}</p></div><span class="live-note"><span class="live-dot"></span>${tx("Live seat availability · Beijing time", "座位实时可售 · 北京时间")}</span></div>${source ? notice(tx(`Rescheduling ${sourceTitle} at ${source.cinema_name} · ${source.tickets.length} ticket(s). Same film, cinema and fare mix; fees are confirmed before payment.`, `正在改签 ${source.cinema_name} 的《${sourceTitle}》· ${source.tickets.length} 张票。影片、影院和票种保持不变，费用在付款前确认。`)) : ""}<form id="search-form" class="search-panel">${fields(bootstrap, draft ? { ...f, ...draft } : f, source)}</form>`;
     if (data) {
       const { items } = data;
-      const pageCount = Math.ceil(data.total / data.page_size);
       root.insertAdjacentHTML("beforeend", `<div class="quick-dates" aria-label="${tx("Choose screening date", "选择放映日期")}">${dates.map((d) => `<button type="button" class="date-chip ${d === f.date ? "active" : ""}" data-date="${esc(d)}" aria-pressed="${d === f.date}">${dateLabel(d)}${dateLabel(d) !== shortDate(d) ? ` <span class="muted">${shortDate(d)}</span>` : ""}</button>`).join("")}</div><div class="results-heading"><h2>${source ? tx("Choose a new time", "选择新的场次") : tx("Find your screening", "查找场次")}</h2><p>${resultCount} · ${shortDate(f.date)} · ${peopleLabel(f.party_size)}</p></div><div class="browse-grid"><div class="screening-results">${items.length ? renderGroups(items, bootstrap, source, seatFilters) : emptyScreenings(f, source)}${
       !items.length && bootstrap.available_dates.length
         ? `<div class="notice">${tx("Upcoming screening dates:", "即将放映的日期：")} <div class="chips" style="margin-top:10px">${bootstrap.available_dates
@@ -340,7 +350,12 @@ export async function renderDiscover(ctx) {
     };
     root
       .querySelectorAll("[data-date]")
-      .forEach((b) => (b.onclick = () => go({ date: b.dataset.date })));
+      .forEach((button) => {
+        button.onclick = () => {
+          form.elements.date.value = button.dataset.date;
+          go();
+        };
+      });
     root
       .querySelectorAll("[data-page]")
       .forEach((b) => (b.onclick = () => go({ page: b.dataset.page })));

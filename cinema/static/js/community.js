@@ -121,9 +121,10 @@ function bindScorePanel(ctx, data) {
     </div>`;
 }
 
-function reviewForm(ctx, data) {
+function reviewForm(ctx, data, fid) {
   if (ctx.user?.role !== "CUSTOMER") return participation(ctx, tx("Rate and review", "评分和写短评"));
-  return `<form id="community-review-form" class="community-composer">${starPicker(data.own_rating?.stars)}<label class="field"><span>${tx("Your short review", "我的短评")} <small>${tx("optional", "选填")}</small></span><textarea name="body" maxlength="2000" rows="4" placeholder="${tx("What stayed with you? The performances, the ending, a single scene…", "表演、结局，还是某个镜头让你印象深刻？")}">${esc(data.own_review?.body || "")}</textarea></label><div class="composer-tools"><label class="community-checkbox"><input type="checkbox" name="spoiler" ${data.own_review?.spoiler ? "checked" : ""}> ${tx("Contains spoilers", "含剧透")}</label><span class="community-hint">${tx("Up to 2,000 characters", "最多 2,000 字")}</span></div><div class="form-error"></div><div class="community-actions"><button type="submit" class="button">${data.own_rating ? tx("Update my review", "更新我的评价") : tx("Save my rating", "保存评分")} ${icon("arrow")}</button>${data.own_review ? `<button type="button" class="community-text-button" id="remove-my-review">${tx("Remove short review", "删除短评")}</button>` : ""}</div><p class="community-hint composer-note">${tx("One rating per person. You can change your mind anytime. Five stars = 10 points.", "每人可为本片打一次分，之后可随时修改。五星对应十分。")}</p></form>`;
+  const draft = ctx.reviewDrafts.get(fid);
+  return `<form id="community-review-form" class="community-composer">${starPicker(draft?.stars ?? data.own_rating?.stars)}<label class="field"><span>${tx("Your short review", "我的短评")} <small>${tx("optional", "选填")}</small></span><textarea name="body" maxlength="2000" rows="4" placeholder="${tx("What stayed with you? The performances, the ending, a single scene…", "表演、结局，还是某个镜头让你印象深刻？")}">${esc(draft?.body ?? data.own_review?.body ?? "")}</textarea></label><div class="composer-tools"><label class="community-checkbox"><input type="checkbox" name="spoiler" ${(draft?.spoiler ?? data.own_review?.spoiler) ? "checked" : ""}> ${tx("Contains spoilers", "含剧透")}</label><span class="community-hint">${tx("Up to 2,000 characters", "最多 2,000 字")}</span></div><div class="form-error"></div><div class="community-actions"><button type="submit" class="button">${data.own_rating ? tx("Update my review", "更新我的评价") : tx("Save my rating", "保存评分")} ${icon("arrow")}</button>${data.own_review ? `<button type="button" class="community-text-button" id="remove-my-review">${tx("Remove short review", "删除短评")}</button>` : ""}</div><p class="community-hint composer-note">${tx("One rating per person. You can change your mind anytime. Five stars = 10 points.", "每人可为本片打一次分，之后可随时修改。五星对应十分。")}</p></form>`;
 }
 
 export async function renderFilmReviews(ctx, fid) {
@@ -139,7 +140,7 @@ export async function renderFilmReviews(ctx, fid) {
     ctx.root.innerHTML = `<section class="community-page"><div class="breadcrumb"><a href="#/reviews">${tx("Film reviews", "影评")}</a>${icon("chevron")}<span data-film-title></span></div>
       <div class="community-film-hero"><a class="community-film-poster" href="#/film/${esc(fid)}"></a><div class="community-film-intro"><p class="eyebrow">${tx("A FILM. A THOUSAND PERSPECTIVES.", "一部电影，千种视角")}</p><h1 data-film-title></h1><p class="community-film-meta"></p><p class="community-synopsis"></p><div class="community-actions"><a class="button ghost" href="#/discover?film_id=${esc(fid)}">${tx("Find showtimes", "查找场次")} ${icon("ticket")}</a><a class="community-text-button" href="#/film/${esc(fid)}">${tx("Film details", "影片详情")} ${icon("arrow")}</a></div></div>${scorePanel()}</div>
       <div class="community-layout"><section class="community-conversation"><nav class="community-tabs" aria-label="${tx("Film community", "影评社区")}"><a href="${url}" ${tab === "reviews" ? 'aria-current="page"' : ""}>${tx("Short reviews", "短评")} <span>${number(data.counts.reviews)}</span></a><a href="${url}?tab=discussions" ${tab === "discussions" ? 'aria-current="page"' : ""}>${tx("Discussions", "讨论")} <span>${number(data.counts.threads)}</span></a></nav>
-        ${tab === "reviews" ? `<div class="conversation-heading"><h2>${tx("What did you think?", "你觉得这部电影怎么样？")}</h2><span>${tx("Newest first", "最新在前")}</span></div>${reviewForm(ctx, data)}<div class="community-review-list">${list.items.length ? list.items.map(item => `<article class="community-review"><div class="review-topline">${authorLine(item)}${item.stars ? stars(item.stars) : ""}</div>${textBody(item.body, item.spoiler)}${item.updated_at !== item.created_at ? `<span class="community-hint">${tx("Edited", "已编辑")}</span>` : ""}</article>`).join("") : empty(tx("Your perspective could be the first.", "还没有短评"), tx("Leave a few words about this film. A short review can start a great conversation.", "写下你的感受，成为第一个点评这部影片的人。"))}</div>` : `<div class="conversation-heading"><h2>${tx("Let's talk about it.", "一起聊聊这部电影")}</h2><span>${tx("Newest first", "最新在前")}</span></div>${threadForm(ctx)}<div class="community-thread-list">${list.items.length ? list.items.map(t => `<a class="community-thread-row" href="#/reviews/thread/${esc(t.id)}"><div><div class="thread-tags">${tx("DISCUSSION", "讨论")} ${t.spoiler ? `<span class="spoiler-tag">${tx("SPOILERS", "剧透")}</span>` : ""}</div><h3>${esc(t.title)}</h3><p>${esc(accountName(t.author.display_name, t))} <span>·</span> ${dateTime(t.created_at)}</p></div><span class="thread-reply-count"><strong>${t.reply_count}</strong> ${tx("replies", "条回复")}</span>${icon("chevron")}</a>`).join("") : empty(tx("A good question starts a conversation.", "还没有讨论"), tx("Talk about the characters, share an interpretation, or ask what everyone else thought.", "聊聊角色、分享你的解读，或问问大家怎么看。"))}</div>`}
+        ${tab === "reviews" ? `<div class="conversation-heading"><h2>${tx("What did you think?", "你觉得这部电影怎么样？")}</h2><span>${tx("Newest first", "最新在前")}</span></div>${reviewForm(ctx, data, fid)}<div class="community-review-list">${list.items.length ? list.items.map(item => `<article class="community-review"><div class="review-topline">${authorLine(item)}${item.stars ? stars(item.stars) : ""}</div>${textBody(item.body, item.spoiler)}${item.updated_at !== item.created_at ? `<span class="community-hint">${tx("Edited", "已编辑")}</span>` : ""}</article>`).join("") : empty(tx("Your perspective could be the first.", "还没有短评"), tx("Leave a few words about this film. A short review can start a great conversation.", "写下你的感受，成为第一个点评这部影片的人。"))}</div>` : `<div class="conversation-heading"><h2>${tx("Let's talk about it.", "一起聊聊这部电影")}</h2><span>${tx("Newest first", "最新在前")}</span></div>${threadForm(ctx)}<div class="community-thread-list">${list.items.length ? list.items.map(t => `<a class="community-thread-row" href="#/reviews/thread/${esc(t.id)}"><div><div class="thread-tags">${tx("DISCUSSION", "讨论")} ${t.spoiler ? `<span class="spoiler-tag">${tx("SPOILERS", "剧透")}</span>` : ""}</div><h3>${esc(t.title)}</h3><p>${esc(accountName(t.author.display_name, t))} <span>·</span> ${dateTime(t.created_at)}</p></div><span class="thread-reply-count"><strong>${t.reply_count}</strong> ${tx("replies", "条回复")}</span>${icon("chevron")}</a>`).join("") : empty(tx("A good question starts a conversation.", "还没有讨论"), tx("Talk about the characters, share an interpretation, or ask what everyone else thought.", "聊聊角色、分享你的解读，或问问大家怎么看。"))}</div>`}
         ${pager(list, p => `${url}?tab=${tab}&page=${p}`)}</section>
         <aside class="community-sidebar"><div class="community-sidebar-card"><span class="eyebrow">${tx("BETTER TOGETHER", "观影同好")}</span><h3>${tx("Different takes.", "各有见解，")}<br>${tx("Same love for film.", "同样爱电影。")}</h3><p>${tx("You don't need a ticket to have an opinion. Share yours, and make room for someone else's.", "无需购票也能发言。分享你的想法，也听听不同的声音。")}</p><ul><li>${tx("Keep the conversation about the film.", "围绕影片展开讨论。")}</li><li>${tx("Mark spoilers before you post.", "发布前请标记剧透。")}</li><li>${tx("Be thoughtful. Be kind.", "真诚交流，友善待人。")}</li></ul></div><a class="community-booking-card" href="#/discover?film_id=${esc(fid)}">${icon("ticket")}<div><strong>${tx("See it on the big screen.", "去大银幕看这部电影")}</strong><span>${tx("Find a screening near you", "查找附近场次")}</span></div>${icon("arrow")}</a></aside></div></section>`;
   }, () => {
@@ -161,13 +162,23 @@ function bindReviewForm(ctx, data, fid) {
   const form = ctx.root.querySelector("#community-review-form");
   if (!form) return;
   bindStars(form);
+  function rememberDraft() {
+    const input = new FormData(form);
+    ctx.reviewDrafts.set(fid, {
+      stars: Number(input.get("stars")), body: input.get("body"), spoiler: input.has("spoiler"),
+    });
+  }
+  form.oninput = rememberDraft;
+  form.onchange = rememberDraft;
   form.onsubmit = event => {
     event.preventDefault();
     busy(form.querySelector('[type="submit"]'), async () => {
       try {
+        const submittedDraft = ctx.reviewDrafts.get(fid);
         const input = new FormData(form), score = Number(input.get("stars"));
         if (!score) throw new LocalizedError("Choose your stars before saving.", "请先选择星级再保存。");
         await ctx.api.request(`/community/films/${fid}/review`, { method: "PUT", body: { stars: score, body: input.get("body"), spoiler: input.has("spoiler") } });
+        if (ctx.reviewDrafts.get(fid) === submittedDraft) ctx.reviewDrafts.delete(fid);
         ctx.toast(tx("Saved. Your rating is included in the audience score.", "已保存，你的评分已计入观众评分。"));
         await ctx.refresh();
         if (ctx.root.isConnected) await ctx.route();
@@ -178,7 +189,9 @@ function bindReviewForm(ctx, data, fid) {
     if (!confirm(tx("Remove your short review? Your star rating will be kept.", "确定删除这条短评吗？你的星级评分会保留。"))) return;
     busy(event.currentTarget, async () => {
       try {
+        const removedDraft = ctx.reviewDrafts.get(fid);
         await ctx.api.request(`/community/films/${fid}/review`, { method: "DELETE" });
+        if (ctx.reviewDrafts.get(fid) === removedDraft) ctx.reviewDrafts.delete(fid);
         ctx.toast(tx("Short review removed. Your star rating is kept.", "短评已删除，星级评分已保留。"));
         if (ctx.root.isConnected) await ctx.route();
       } catch (error) { showError(form.querySelector(".form-error"), error); }

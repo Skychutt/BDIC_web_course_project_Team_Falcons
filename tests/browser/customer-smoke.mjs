@@ -78,9 +78,20 @@ try {
       await page
         .getByRole("heading", { name: "Find your next screening", exact: true })
         .waitFor();
+      const dateInput = page.locator("input[name=date]");
+      await page.locator("select[name=party_size]").selectOption("2");
+      for (const [index, invalid] of [[1, ""], [0, "9999-12-31"]]) {
+        const shortcut = page.locator(".quick-dates [data-date]").nth(index);
+        const date = await shortcut.getAttribute("data-date");
+        await dateInput.fill(invalid);
+        assert.equal(await dateInput.evaluate(input => input.validity.valid), false);
+        await shortcut.click();
+        await page.locator(`.date-chip.active[data-date="${date}"]`).waitFor();
+        assert.equal(new URLSearchParams(page.url().split("?")[1]).get("date"), date);
+        assert.equal(await page.locator("select[name=party_size]").inputValue(), "2");
+      }
       await page.locator("input[name=date]").fill(first.starts_at.slice(0, 10));
       await page.locator("select[name=cinema_id]").selectOption(cinemaId);
-      await page.locator("select[name=party_size]").selectOption("2");
       await page.locator(".search-advanced summary").click();
       await page.locator("select[name=fare_type]").selectOption("student");
       await page.locator("input[name=budget_yuan]").fill("1000");
@@ -108,6 +119,20 @@ try {
       await probe.goBack();
       await probe.getByRole("link", { name: "Clear other filters and search" }).waitFor();
       assert.equal(probe.url(), original);
+    } finally { await probe.close(); }
+  });
+  await check("A stale results page returns to the last valid page without changing filters or Back history", async () => {
+    const probe = await context.newPage();
+    try {
+      const query = new URLSearchParams({ date: first.starts_at.slice(0, 10), cinema_id: cinemaId,
+        party_size: "2", fare_type: "student", page_size: "100", page: "2" });
+      await probe.goto(base + "/#/reviews");
+      await probe.goto(base + "/#/discover?" + query);
+      query.set("page", "1");
+      await probe.waitForURL(base + "/#/discover?" + query);
+      await probe.locator(`.session-button[href^="#/seats/${first.id}?"]`).waitFor();
+      await probe.goBack();
+      await probe.locator(".review-filters").waitFor();
     } finally { await probe.close(); }
   });
   const map = await api("/screenings/" + first.id + "/seats");

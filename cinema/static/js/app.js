@@ -17,6 +17,7 @@ import { getLanguage, onLanguage, setLanguage, tx } from "./locale.js";
 
 const api = new CinemaAPI();
 let assistantWidget;
+let reviewDrafts = new Map();
 let bootstrap,
   user,
   cleanup,
@@ -76,6 +77,7 @@ function navigate(url) {
 }
 async function refresh() {
   bootstrap = await api.request("/ui/bootstrap");
+  if (user?.id !== bootstrap.user?.id) reviewDrafts = new Map();
   user = bootstrap.user;
   api.userId = user?.id || "guest";
   assistantWidget ||= createAssistantWidget(api);
@@ -353,6 +355,7 @@ async function route() {
     `<div class="page-loading" role="status"><span class="spinner"></span> ${tx("Loading…", "加载中…")}</div>`;
   const ctx = {
     root: view,
+    reviewDrafts,
     api,
     user,
     bootstrap,
