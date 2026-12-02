@@ -84,6 +84,13 @@ async function refresh() {
 function usesWorkspace() {
   return user?.role === "STAFF" || user?.role === "PLATFORM_ADMIN";
 }
+function headerLoginUrl() {
+  const [path, query] = location.hash.split("?");
+  const next = path === "#/login" || path === "#/register"
+    ? safeNext(new URLSearchParams(query))
+    : location.hash;
+  return next && next !== "#/discover" ? "#/login?next=" + encodeURIComponent(next) : "#/login";
+}
 function header() {
   const currentPath = (location.hash || "#/discover").split("?")[0];
   const routePath = currentPath.startsWith("#/reviews/") ? "#/reviews" : currentPath;
@@ -109,8 +116,12 @@ function header() {
     <div class="header-actions">
       <div class="lang-switch" role="group">${option("zh", "中文")}${option("en", "English")}</div>
       ${user ? `<span class="user-label"></span><button id="logout" class="button ghost"></button>`
-        : `<a class="button secondary" href="#/login"><span data-sign-in-label></span> ${icon("arrow")}</a>`}
+        : `<a class="button secondary" data-header-login href="${headerLoginUrl()}"><span data-sign-in-label></span> ${icon("arrow")}</a>`}
     </div>`;
+  siteHeader.querySelector("[data-header-login]")?.addEventListener("click", (event) => {
+    // Seat selection can update the current URL without rendering the header again.
+    event.currentTarget.href = headerLoginUrl();
+  });
   updateHeaderLanguage();
   const menuButton = siteHeader.querySelector("[data-mobile-nav]");
   const mainNav = siteHeader.querySelector("#main-nav");
