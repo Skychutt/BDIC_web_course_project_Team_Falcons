@@ -130,6 +130,25 @@ function formFilters(form, source) {
   if (budget && budget.value !== "") result.budget_minor = String(Math.round(budget.valueAsNumber * 100));
   return result;
 }
+function emptyScreenings(filters, source) {
+  const title = tx("No screenings match these plans.", "没有符合这些条件的场次。");
+  const optional = source ? ["screen_type", "start_from", "start_to", "zone"] :
+    ["district_id", "cinema_id", "film_id", "genre_id", "screen_type", "start_from", "start_to", "zone", "budget_minor"];
+  const hasFilter = optional.some(name => filters[name] != null && filters[name] !== "") ||
+    ["true", "1"].includes(filters.require_contiguous);
+  if (!hasFilter) return empty(title, tx("Try a different screening date.", "请试试其他放映日期。"));
+
+  const keep = new URLSearchParams({ date: filters.date, party_size: filters.party_size });
+  if (source) keep.set("source_booking_id", source.id);
+  else {
+    for (const key of ["fare_type", "student_count"]) if (filters[key]) keep.set(key, filters[key]);
+  }
+  if (filters.page_size) keep.set("page_size", filters.page_size);
+  const hint = source
+    ? tx("Keep this date and the original booking. Clear time, screen and seat preferences to see other options.", "保留日期和原订单，清除时段、厅型和座位偏好，重新查找可改签场次。")
+    : tx("Keep the date, party size and ticket types. Clear the other filters to search all films and cinemas.", "保留日期、人数和票种，清除其他筛选，在全部影片和影院中重新查找。");
+  return empty(title, hint) + `<p><a class="button secondary" href="#/discover?${esc(keep.toString())}">${tx("Clear other filters and search", "清除其他筛选并查找")}</a></p>`;
+}
 function seatLink(screening, source, filters) {
   const params = new URLSearchParams({
     ...filters,
@@ -267,7 +286,7 @@ export async function renderDiscover(ctx) {
     if (data) {
       const { items } = data;
       const pageCount = Math.ceil(data.total / data.page_size);
-      root.insertAdjacentHTML("beforeend", `<div class="quick-dates" aria-label="${tx("Choose screening date", "选择放映日期")}">${dates.map((d) => `<button type="button" class="date-chip ${d === f.date ? "active" : ""}" data-date="${esc(d)}" aria-pressed="${d === f.date}">${dateLabel(d)}${dateLabel(d) !== shortDate(d) ? ` <span class="muted">${shortDate(d)}</span>` : ""}</button>`).join("")}</div><div class="results-heading"><h2>${source ? tx("Choose a new time", "选择新的场次") : tx("Find your screening", "查找场次")}</h2><p>${resultCount} · ${shortDate(f.date)} · ${peopleLabel(f.party_size)}</p></div><div class="browse-grid"><div class="screening-results">${items.length ? renderGroups(items, bootstrap, source, seatFilters) : empty(tx("No screenings match these plans.", "没有符合这些条件的场次。"), tx("Try another date or adjust your filters. We keep your chosen film, cinema and group size exactly as requested.", "换个日期，或调整筛选。影片、影院和人数会按你的选择保留。"))}${
+      root.insertAdjacentHTML("beforeend", `<div class="quick-dates" aria-label="${tx("Choose screening date", "选择放映日期")}">${dates.map((d) => `<button type="button" class="date-chip ${d === f.date ? "active" : ""}" data-date="${esc(d)}" aria-pressed="${d === f.date}">${dateLabel(d)}${dateLabel(d) !== shortDate(d) ? ` <span class="muted">${shortDate(d)}</span>` : ""}</button>`).join("")}</div><div class="results-heading"><h2>${source ? tx("Choose a new time", "选择新的场次") : tx("Find your screening", "查找场次")}</h2><p>${resultCount} · ${shortDate(f.date)} · ${peopleLabel(f.party_size)}</p></div><div class="browse-grid"><div class="screening-results">${items.length ? renderGroups(items, bootstrap, source, seatFilters) : emptyScreenings(f, source)}${
       !items.length && bootstrap.available_dates.length
         ? `<div class="notice">${tx("Upcoming screening dates:", "即将放映的日期：")} <div class="chips" style="margin-top:10px">${bootstrap.available_dates
             .slice(0, 6)

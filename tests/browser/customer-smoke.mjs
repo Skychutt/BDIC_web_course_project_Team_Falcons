@@ -92,6 +92,24 @@ try {
       await shot("discovery-desktop");
     },
   );
+  await check("Empty searches can clear optional filters without losing the ticket mix", async () => {
+    const probe = await context.newPage();
+    try {
+      const date = first.starts_at.slice(0, 10);
+      const filters = new URLSearchParams({ date, party_size: "2", cinema_id: cinemaId, fare_type: "mixed",
+        student_count: "1", budget_minor: "0", budget_scope: "total", require_contiguous: "true", page: "2" });
+      const original = base + "/#/discover?" + filters;
+      await probe.goto(original);
+      await probe.getByRole("link", { name: "Clear other filters and search" }).click();
+      const result = probe.locator(`.session-button[href^="#/seats/${first.id}?"]`);
+      assert.match(await result.innerText(), /1 standard \+ 1 student/);
+      assert.deepEqual(Object.fromEntries(new URLSearchParams(probe.url().split("?")[1])),
+        { date, party_size: "2", fare_type: "mixed", student_count: "1" });
+      await probe.goBack();
+      await probe.getByRole("link", { name: "Clear other filters and search" }).waitFor();
+      assert.equal(probe.url(), original);
+    } finally { await probe.close(); }
+  });
   const map = await api("/screenings/" + first.id + "/seats");
   const seatIds = map.seats
     .filter((s) => s.state === "AVAILABLE" && Number(s.row_no) < 4)
@@ -307,6 +325,12 @@ try {
         .locator("input[name=date]")
         .fill(target.starts_at.slice(0, 10));
       await page.getByRole("button", { name: "Find showtimes" }).click();
+      const narrowed = new URL(page.url());
+      narrowed.hash += "&start_from=00:00&start_to=00:00";
+      await page.goto(narrowed.href);
+      await page.getByRole("link", { name: "Clear other filters and search" }).click();
+      assert.equal(new URLSearchParams(page.url().split("?")[1]).get("source_booking_id"), receipt.booking_id);
+      assert.equal(await page.locator(`.session-button[href^="#/seats/${first.id}?"]`).count(), 0);
       const alternative = page.locator(`.session-button[href^="#/seats/${target.id}?"]`);
       const targetMap = await api("/screenings/" + target.id + "/seats");
       const faceTotal = targetMap.fares.find(f => f.fare_type === "STANDARD").price_minor
