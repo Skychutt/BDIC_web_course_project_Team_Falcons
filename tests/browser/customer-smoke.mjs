@@ -307,9 +307,15 @@ try {
         .locator("input[name=date]")
         .fill(target.starts_at.slice(0, 10));
       await page.getByRole("button", { name: "Find showtimes" }).click();
-      await page
-        .locator(`.session-button[href^="#/seats/${target.id}?"]`)
-        .click();
+      const alternative = page.locator(`.session-button[href^="#/seats/${target.id}?"]`);
+      const targetMap = await api("/screenings/" + target.id + "/seats");
+      const faceTotal = targetMap.fares.find(f => f.fare_type === "STANDARD").price_minor
+        + targetMap.fares.find(f => f.fare_type === "STUDENT").price_minor;
+      const amount = "¥" + (faceTotal / 100).toFixed(2);
+      assert.equal(await alternative.locator(".session-price").innerText(), amount + " total");
+      assert.match(await alternative.innerText(), /1 standard \+ 1 student/);
+      await alternative.click();
+      assert.equal(await page.locator(".summary-total strong").innerText(), amount);
       await page.locator("#create-hold").click();
       await page.locator("#quote-form").waitFor();
       await page.goto(base + "/#/account?tab=holds");

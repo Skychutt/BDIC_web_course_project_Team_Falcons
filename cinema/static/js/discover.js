@@ -140,10 +140,10 @@ function seatLink(screening, source, filters) {
   return `#/seats/${screening.id}?${params}`;
 }
 function sessionCard(s, cinema, source, filters) {
-  const student = !source && filters.fare_type === "student";
+  const student = filters.fare_type === "student";
   const price = s.fares.find((fare) => fare.fare_type === (student ? "STUDENT" : "STANDARD"))?.price_minor;
   const count = s.suggestion.seat_ids.length;
-  const mixed = !source && filters.fare_type === "mixed";
+  const mixed = filters.fare_type === "mixed";
   const total = s.group_price_minor == null
     ? tx("Price unavailable", "暂无价格")
     : tx(`${money(s.group_price_minor)} total before coupons`, `优惠前合计 ${money(s.group_price_minor)}`);
@@ -151,11 +151,16 @@ function sessionCard(s, cinema, source, filters) {
     `${count} ${student ? "student" : "standard"} ticket${count === 1 ? "" : "s"}`,
     `${count} 张${student ? "学生票" : "标准票"}`,
   );
-  const comparison = source ? "" : `<span class="session-total">${ticketLabel} · ${total}</span>`;
-  return `<a class="session-button" href="${esc(seatLink(s, source, filters))}" aria-label="${esc(timeOnly(s.starts_at))} ${tx("at", "·")} ${esc(venueName(cinema?.name || s.cinema_name))}${source ? "" : `, ${ticketLabel}, ${total}`}, ${tx("choose seats", "选座")}">
-    <span class="session-time">${timeOnly(s.starts_at)}</span><span class="session-price">${mixed ? money(s.group_price_minor) : price == null ? "—" : money(price)}${source ? "" : mixed ? " " + tx("total", "合计") : " " + tx("each", "每张")}</span>
+  const comparison = source
+    ? `${ticketLabel} · ${tx("New ticket value before discounts and change fees", "新场次票面合计，未计折扣和改签费")}`
+    : `${ticketLabel} · ${total}`;
+  const groupPrice = source || mixed;
+  const amount = groupPrice ? s.group_price_minor : price;
+  const displayPrice = amount == null ? "—" : money(amount) + " " + (groupPrice ? tx("total", "合计") : tx("each", "每张"));
+  return `<a class="session-button" href="${esc(seatLink(s, source, filters))}" aria-label="${esc(timeOnly(s.starts_at))} ${tx("at", "·")} ${esc(venueName(cinema?.name || s.cinema_name))}, ${ticketLabel}, ${total}, ${tx("choose seats", "选座")}">
+    <span class="session-time">${timeOnly(s.starts_at)}</span><span class="session-price">${displayPrice}</span>
     <span class="session-end">${tx("Ends", "散场")} ${timeOnly(s.ends_at)}</span><span class="session-screen">${esc(screenName(s.screen_type))} · ${esc(auditoriumName(s.screen_name))}</span>
-    ${comparison}<span class="session-availability">${icon("check")}${s.suggestion.adjacent ? tx("Seats together available", "有连座") : tx("Separate seats suggested", "建议分开坐")} · ${s.available_count} ${tx("left", "座可选")}</span></a>`;
+    <span class="session-total">${comparison}</span><span class="session-availability">${icon("check")}${s.suggestion.adjacent ? tx("Seats together available", "有连座") : tx("Separate seats suggested", "建议分开坐")} · ${s.available_count} ${tx("left", "座可选")}</span></a>`;
 }
 function renderGroups(items, bootstrap, source, filters) {
   const groups = new Map();
@@ -214,8 +219,16 @@ export async function renderDiscover(ctx) {
     delete f.genre_id;
   }
   const query = new URLSearchParams(f);
-  const seatFilters = showtimeFilters(query, source);
-  if (source) query.set("exclude_screening_id", source.screening_id);
+  if (source) {
+    query.set("exclude_screening_id", source.screening_id);
+    const students = source.tickets.filter(ticket => ticket.fare_type === "STUDENT").length;
+    if (students === source.tickets.length) query.set("fare_type", "student");
+    else if (students > 0) {
+      query.set("fare_type", "mixed");
+      query.set("student_count", String(students));
+    }
+  }
+  const seatFilters = showtimeFilters(query);
   const data = reversedTimeRange(f.start_from, f.start_to) ? null : await api.request("/screenings?" + query);
   const dates = [
     ...new Set([
