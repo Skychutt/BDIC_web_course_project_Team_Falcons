@@ -44,6 +44,10 @@ function dateLabel(value) {
 function peopleLabel(count) {
   return `${count} ${tx(Number(count) === 1 ? "person" : "people", "人")}`;
 }
+function reversedTimeRange(start, end) {
+  const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  return clock.test(start) && clock.test(end) && start > end;
+}
 function comparisonFields(f) {
   const budget = f.budget_yuan ?? (f.budget_minor === undefined ? "" : Number(f.budget_minor) / 100);
   return `<label class="field"><span>${tx("Ticket type", "票种")}</span><select name="fare_type">
@@ -83,7 +87,7 @@ function fields(bootstrap, f, source, compact = false) {
   const advanced = source
     ? tx("Film, screen & seat preferences", "影片、厅型与座位偏好")
     : tx("Ticket prices, seating & other filters", "票价、座位和其他筛选");
-  return `${source ? `<input type="hidden" name="cinema_id" value="${esc(source.cinema_id)}"><input type="hidden" name="film_id" value="${esc(source.film_id)}"><input type="hidden" name="party_size" value="${source.tickets.length}">` : ""}<div class="${compact ? "form-grid" : "search-main"}"><label class="field"><span>${tx("District", "行政区")}</span><select name="district_id" ${source ? "disabled" : ""}>${options(bootstrap.districts.map(d => ({ id: d.id, name: districtLabel(d) })), f.district_id, "name", tx("All Beijing", "全北京"))}</select></label><label class="field"><span>${tx("Cinema", "影院")}</span><select name="cinema_id" ${fixed}>${options(cinemas.map(c => ({ id: c.id, name: venueName(c.name) })), f.cinema_id, "name", tx("All cinemas", "全部影院"))}</select></label><label class="field"><span>${tx("Date", "日期")}</span><input name="date" type="date" value="${esc(f.date)}" max="9999-12-30" required></label><label class="field"><span>${tx("People", "人数")}</span><select name="party_size" ${fixed}>${people}</select></label>${compact ? "" : `<button class="button" type="submit">${icon("search")} ${tx("Find showtimes", "查找场次")}</button>`}</div><${compact ? "div" : "details"} class="${compact ? "form-grid" : "search-advanced"}" ${!compact && expanded ? "open" : ""}>${compact ? "" : `<summary><span>${advanced}</span><span>＋</span></summary><div class="form-grid three">`}<label class="field"><span>${tx("Film", "影片")}</span><select name="film_id" ${fixed}>${options(films, f.film_id, "name", tx("All films", "全部影片"))}</select></label><label class="field"><span>${tx("Genre", "类型")}</span><select name="genre_id" ${source ? "disabled" : ""}>${options(genres, f.genre_id, "name", tx("Any genre", "不限类型"))}</select></label><label class="field"><span>${tx("Screen type", "厅型")}</span><select name="screen_type">${options(screens, f.screen_type, "name", tx("Any screen", "不限厅型"))}</select></label><label class="field"><span>${tx("Start after", "开场不早于")}</span><input name="start_from" type="time" value="${esc(f.start_from || "")}"></label><label class="field"><span>${tx("Start before", "开场早于")}</span><input name="start_to" type="time" value="${esc(f.start_to || "")}"></label><label class="field"><span>${tx("Seat preference", "座位偏好")}</span><select name="zone">${options(zones, f.zone, "name", tx("No preference", "不限"))}</select></label>${source ? "" : comparisonFields(f)}${compact ? "" : "</div>"}</${compact ? "div" : "details"}>${compact ? `<button class="button wide" type="submit">${tx("Find my screening", "查找这场")} ${icon("arrow")}</button>` : ""}`;
+  return `${source ? `<input type="hidden" name="cinema_id" value="${esc(source.cinema_id)}"><input type="hidden" name="film_id" value="${esc(source.film_id)}"><input type="hidden" name="party_size" value="${source.tickets.length}">` : ""}<div class="${compact ? "form-grid" : "search-main"}"><label class="field"><span>${tx("District", "行政区")}</span><select name="district_id" ${source ? "disabled" : ""}>${options(bootstrap.districts.map(d => ({ id: d.id, name: districtLabel(d) })), f.district_id, "name", tx("All Beijing", "全北京"))}</select></label><label class="field"><span>${tx("Cinema", "影院")}</span><select name="cinema_id" ${fixed}>${options(cinemas.map(c => ({ id: c.id, name: venueName(c.name) })), f.cinema_id, "name", tx("All cinemas", "全部影院"))}</select></label><label class="field"><span>${tx("Date", "日期")}</span><input name="date" type="date" value="${esc(f.date)}" max="9999-12-30" required></label><label class="field"><span>${tx("People", "人数")}</span><select name="party_size" ${fixed}>${people}</select></label>${compact ? "" : `<button class="button" type="submit">${icon("search")} ${tx("Find showtimes", "查找场次")}</button>`}</div><${compact ? "div" : "details"} class="${compact ? "form-grid" : "search-advanced"}" ${!compact && expanded ? "open" : ""}>${compact ? "" : `<summary><span>${advanced}</span><span>＋</span></summary><div class="form-grid three">`}<label class="field"><span>${tx("Film", "影片")}</span><select name="film_id" ${fixed}>${options(films, f.film_id, "name", tx("All films", "全部影片"))}</select></label><label class="field"><span>${tx("Genre", "类型")}</span><select name="genre_id" ${source ? "disabled" : ""}>${options(genres, f.genre_id, "name", tx("Any genre", "不限类型"))}</select></label><label class="field"><span>${tx("Screen type", "厅型")}</span><select name="screen_type">${options(screens, f.screen_type, "name", tx("Any screen", "不限厅型"))}</select></label><label class="field"><span>${tx("Start after", "开场不早于")}</span><input name="start_from" type="time" value="${esc(f.start_from || "")}"></label><label class="field"><span>${tx("Start before", "开场早于")}</span><input name="start_to" type="time" value="${esc(f.start_to || "")}" aria-describedby="time-range-error"><small id="time-range-error" role="alert" hidden></small></label><label class="field"><span>${tx("Seat preference", "座位偏好")}</span><select name="zone">${options(zones, f.zone, "name", tx("No preference", "不限"))}</select></label>${source ? "" : comparisonFields(f)}${compact ? "" : "</div>"}</${compact ? "div" : "details"}>${compact ? `<button class="button wide" type="submit">${tx("Find my screening", "查找这场")} ${icon("arrow")}</button>` : ""}`;
 }
 function bindCinemaFilter(form, bootstrap, source) {
   if (source) return;
@@ -194,8 +198,7 @@ export async function renderDiscover(ctx) {
   const query = new URLSearchParams(f);
   const seatFilters = showtimeFilters(query, source);
   if (source) query.set("exclude_screening_id", source.screening_id);
-  const data = await api.request("/screenings?" + query);
-  const { items } = data;
+  const data = reversedTimeRange(f.start_from, f.start_to) ? null : await api.request("/screenings?" + query);
   const dates = [
     ...new Set([
       beijingDate(),
@@ -206,7 +209,7 @@ export async function renderDiscover(ctx) {
   ]
     .sort()
     .slice(0, 6);
-  const serverOffset = Date.parse(data.as_of) - Date.now();
+  const serverOffset = data ? Date.parse(data.as_of) - Date.now() : 0;
   const deadline = source ? rescheduleDeadline(source.starts_at) - serverOffset : Infinity;
   let disposeCarousel, deadlineTimer;
   function render() {
@@ -223,14 +226,17 @@ export async function renderDiscover(ctx) {
     const assistantCard = canShowAssistantEntry(user) ? `<section class="aside-card"><p class="eyebrow">${icon("spark")} ${tx("A LITTLE HELP CHOOSING", "帮你挑一场")}</p><h3>${tx("Your kind of film.<br>Your kind of seat.", "你想看的电影。<br>你想坐的位置。")}</h3><p>${tx("Tell us the time, screen and seats you prefer. We'll find options that fit your plans.", "告诉我们时间、厅型和座位。我们按你的安排来找。")}</p><button type="button" data-open-assistant class="button secondary wide">${tx("Ask the assistant", "问问助手")} ${icon("spark")}</button><p class="fine-print" style="margin:12px 0 0">${tx("Live recommendations. You make the final choice.", "推荐是实时的。最后由你决定。")}</p></section>` : "";
     const sourceTitle = source && filmTitle(bootstrap.films.find((film) => film.id === source.film_id) || { title: source.film_title });
     const headingTag = catalogue ? "h2" : "h1";
-    const pageCount = Math.ceil(data.total / data.page_size);
-    const resultCount = data.total
+    const resultCount = data?.total
       ? tx(
           `${data.total}${source ? " alternative" : ""} screening${data.total === 1 ? "" : "s"}`,
           `${data.total} 场${source ? "可选" : ""}`,
         )
       : tx("No matches", "没有匹配");
-    root.innerHTML = `${catalogue}<div class="page-heading showtimes-heading"><div><p class="eyebrow">${source ? tx("A CHANGE OF PLANS", "改签") : tx("ON THE BIG SCREEN · BEIJING", "大银幕 · 北京")}</p><${headingTag}>${source ? tx("Find your next screening.", "找到下一场。") : tx("Find your next screening", "找到下一场")}</${headingTag}><p class="muted">${source ? tx("Choose a new time. Your current tickets stay valid until the change is confirmed.", "选择新的时间。在改签确认之前，原来的票仍然有效。") : tx("The right film. Your favourite cinema. A seat for everyone.", "合适的影片。熟悉的影院。每个人都有座位。")}</p></div><span class="live-note"><span class="live-dot"></span>${tx("Live seat availability · Beijing time", "座位实时可售 · 北京时间")}</span></div>${source ? notice(tx(`Rescheduling ${sourceTitle} at ${source.cinema_name} · ${source.tickets.length} ticket(s). Same film, cinema and fare mix; fees are confirmed before payment.`, `正在改签 ${source.cinema_name} 的《${sourceTitle}》· ${source.tickets.length} 张票。影片、影院和票种保持不变，费用在付款前确认。`)) : ""}<form id="search-form" class="search-panel">${fields(bootstrap, draft ? { ...f, ...draft } : f, source)}</form><div class="quick-dates" aria-label="${tx("Choose screening date", "选择放映日期")}">${dates.map((d) => `<button type="button" class="date-chip ${d === f.date ? "active" : ""}" data-date="${esc(d)}" aria-pressed="${d === f.date}">${dateLabel(d)}${dateLabel(d) !== shortDate(d) ? ` <span class="muted">${shortDate(d)}</span>` : ""}</button>`).join("")}</div><div class="results-heading"><h2>${source ? tx("Choose a new time", "选择新的场次") : tx("Find your screening", "查找场次")}</h2><p>${resultCount} · ${shortDate(f.date)} · ${peopleLabel(f.party_size)}</p></div><div class="browse-grid"><div class="screening-results">${items.length ? renderGroups(items, bootstrap, source, seatFilters) : empty(tx("No screenings match these plans.", "没有符合这些条件的场次。"), tx("Try another date or adjust your filters. We keep your chosen film, cinema and group size exactly as requested.", "换个日期，或调整筛选。影片、影院和人数会按你的选择保留。"))}${
+    root.innerHTML = `${catalogue}<div class="page-heading showtimes-heading"><div><p class="eyebrow">${source ? tx("A CHANGE OF PLANS", "改签") : tx("ON THE BIG SCREEN · BEIJING", "大银幕 · 北京")}</p><${headingTag}>${source ? tx("Find your next screening.", "找到下一场。") : tx("Find your next screening", "找到下一场")}</${headingTag}><p class="muted">${source ? tx("Choose a new time. Your current tickets stay valid until the change is confirmed.", "选择新的时间。在改签确认之前，原来的票仍然有效。") : tx("The right film. Your favourite cinema. A seat for everyone.", "合适的影片。熟悉的影院。每个人都有座位。")}</p></div><span class="live-note"><span class="live-dot"></span>${tx("Live seat availability · Beijing time", "座位实时可售 · 北京时间")}</span></div>${source ? notice(tx(`Rescheduling ${sourceTitle} at ${source.cinema_name} · ${source.tickets.length} ticket(s). Same film, cinema and fare mix; fees are confirmed before payment.`, `正在改签 ${source.cinema_name} 的《${sourceTitle}》· ${source.tickets.length} 张票。影片、影院和票种保持不变，费用在付款前确认。`)) : ""}<form id="search-form" class="search-panel">${fields(bootstrap, draft ? { ...f, ...draft } : f, source)}</form>`;
+    if (data) {
+      const { items } = data;
+      const pageCount = Math.ceil(data.total / data.page_size);
+      root.insertAdjacentHTML("beforeend", `<div class="quick-dates" aria-label="${tx("Choose screening date", "选择放映日期")}">${dates.map((d) => `<button type="button" class="date-chip ${d === f.date ? "active" : ""}" data-date="${esc(d)}" aria-pressed="${d === f.date}">${dateLabel(d)}${dateLabel(d) !== shortDate(d) ? ` <span class="muted">${shortDate(d)}</span>` : ""}</button>`).join("")}</div><div class="results-heading"><h2>${source ? tx("Choose a new time", "选择新的场次") : tx("Find your screening", "查找场次")}</h2><p>${resultCount} · ${shortDate(f.date)} · ${peopleLabel(f.party_size)}</p></div><div class="browse-grid"><div class="screening-results">${items.length ? renderGroups(items, bootstrap, source, seatFilters) : empty(tx("No screenings match these plans.", "没有符合这些条件的场次。"), tx("Try another date or adjust your filters. We keep your chosen film, cinema and group size exactly as requested.", "换个日期，或调整筛选。影片、影院和人数会按你的选择保留。"))}${
       !items.length && bootstrap.available_dates.length
         ? `<div class="notice">${tx("Upcoming screening dates:", "即将放映的日期：")} <div class="chips" style="margin-top:10px">${bootstrap.available_dates
             .slice(0, 6)
@@ -240,11 +246,29 @@ export async function renderDiscover(ctx) {
             )
             .join("")}</div></div>`
         : ""
-    }${data.total > data.page_size ? `<nav class="pagination">${data.page > 1 ? `<button class="button ghost" data-page="${data.page - 1}">${tx("Previous", "上一页")}</button>` : ""}<span>${tx(`Page ${data.page} of ${pageCount}`, `第 ${data.page} / ${pageCount} 页`)}</span>${data.page * data.page_size < data.total ? `<button class="button ghost" data-page="${data.page + 1}">${tx("Next", "下一页")}</button>` : ""}</nav>` : ""}</div><aside class="browse-aside">${assistantCard}<section class="aside-note"><h3>${tx("From browsing to the big screen", "从浏览到大银幕")}</h3><div class="number-step"><span>1</span>${tx("Choose your cinema and showtime.", "选择影院和场次。")}</div><div class="number-step"><span>2</span>${tx("Pick seats. We'll hold them for up to 5 minutes.", "选座。我们最多为你保留 5 分钟。")}</div><div class="number-step"><span>3</span>${tx("Review the price, then confirm your tickets.", "核对价格，然后确认出票。")}</div></section></aside></div>`;
+    }${data.total > data.page_size ? `<nav class="pagination">${data.page > 1 ? `<button class="button ghost" data-page="${data.page - 1}">${tx("Previous", "上一页")}</button>` : ""}<span>${tx(`Page ${data.page} of ${pageCount}`, `第 ${data.page} / ${pageCount} 页`)}</span>${data.page * data.page_size < data.total ? `<button class="button ghost" data-page="${data.page + 1}">${tx("Next", "下一页")}</button>` : ""}</nav>` : ""}</div><aside class="browse-aside">${assistantCard}<section class="aside-note"><h3>${tx("From browsing to the big screen", "从浏览到大银幕")}</h3><div class="number-step"><span>1</span>${tx("Choose your cinema and showtime.", "选择影院和场次。")}</div><div class="number-step"><span>2</span>${tx("Pick seats. We'll hold them for up to 5 minutes.", "选座。我们最多为你保留 5 分钟。")}</div><div class="number-step"><span>3</span>${tx("Review the price, then confirm your tickets.", "核对价格，然后确认出票。")}</div></section></aside></div>`);
+    }
     const form = root.querySelector("#search-form");
     if (previous) form.querySelector(".search-advanced").open = advancedOpen;
     bindCinemaFilter(form, bootstrap, source);
+    const { start_from: start, start_to: end } = form.elements;
+    const timeError = form.querySelector("#time-range-error");
+    function checkTimeRange() {
+      const invalid = reversedTimeRange(start.value, end.value);
+      timeError.hidden = !invalid;
+      timeError.textContent = invalid ? tx("End time cannot be earlier than start time.", "结束时间不能早于开始时间。") : "";
+      end.setAttribute("aria-invalid", String(invalid));
+      return !invalid;
+    }
+    start.addEventListener("input", checkTimeRange);
+    end.addEventListener("input", checkTimeRange);
+    checkTimeRange();
     const go = (changes = {}) => {
+      if (!checkTimeRange()) {
+        form.querySelector(".search-advanced").open = true;
+        end.focus();
+        return;
+      }
       if (!form.reportValidity()) return;
       const next = { ...formFilters(form, source), ...changes };
       if (f.page_size) next.page_size = f.page_size;
