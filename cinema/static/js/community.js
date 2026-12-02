@@ -128,6 +128,7 @@ function reviewForm(ctx, data, fid) {
 }
 
 export async function renderFilmReviews(ctx, fid) {
+  const entryHash = location.hash;
   const tab = ctx.params.get("tab") === "discussions" ? "discussions" : "reviews";
   const page = ctx.params.get("page") || "1";
   const [data, list] = await Promise.all([
@@ -156,6 +157,17 @@ export async function renderFilmReviews(ctx, fid) {
     bindReviewForm(ctx, data, fid);
     bindThreadForm(ctx, fid);
   });
+  if (ctx.params.get("focus") === "rating" && ctx.root.isConnected && location.hash === entryHash) {
+    const target = ctx.root.querySelector("#community-review-form .star-picker, .community-signin a");
+    if (target && tab === "reviews") {
+      if (target.tagName === "FIELDSET") target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "center", behavior: "instant" });
+      const rest = new URLSearchParams(ctx.params);
+      rest.delete("focus");
+      history.replaceState(history.state, "", url + (rest.size ? "?" + rest : ""));
+    }
+  }
 }
 
 function bindReviewForm(ctx, data, fid) {

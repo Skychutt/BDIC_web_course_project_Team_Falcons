@@ -39,11 +39,31 @@ try {
     await page.getByRole("link", { name: "Sign in to rate and review" }).waitFor();
     await noOverflow();
   });
-  await check("Sign-in returns to film; five stars upsert the shared rating", async () => {
-    await page.getByRole("link", { name: "Sign in to rate and review" }).click();
+  await check("The film rating shortcut focuses the composer before and after sign-in", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("link", { name: "Film details", exact: true }).click();
+    const rate = page.getByRole("link", { name: "Rate this film", exact: true });
+    await rate.click();
     await page.getByLabel("Email address").fill("customer@cinema.test");
     await page.getByLabel("Password", { exact: true }).fill(fixture.password);
     await page.locator('#auth-form button[type="submit"]').click();
+    for (const entry of ["after login", "already signed in"]) {
+      if (entry === "already signed in") {
+        await page.goto(base + `/#/film/${fid}`);
+        await rate.click();
+      }
+      const picker = page.locator(".star-picker:focus");
+      await picker.waitFor();
+      const box = await picker.boundingBox();
+      assert.ok(box.y >= 0 && box.y + box.height <= 844, entry);
+      assert.equal(page.url(), base + `/#/reviews/film/${fid}`);
+      assert.equal(await picker.locator("input:checked").count(), 0);
+      await page.keyboard.press("Tab");
+      assert.ok(await page.locator(".star-picker input[type=radio]:focus").count(), entry);
+    }
+    await page.setViewportSize({ width: 1440, height: 1050 });
+  });
+  await check("Short review drafts survive navigation and saved stars update the shared rating", async () => {
     await page.locator('#community-review-form textarea').fill("My unfinished thoughts about the ending.");
     await page.locator('#community-review-form [name="spoiler"]').check();
     await page.getByRole("radio", { name: "3 stars", exact: true }).check();
