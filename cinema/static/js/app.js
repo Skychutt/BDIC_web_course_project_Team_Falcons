@@ -91,6 +91,22 @@ function headerLoginUrl() {
     : location.hash;
   return next && next !== "#/discover" ? "#/login?next=" + encodeURIComponent(next) : "#/login";
 }
+function setMobileMenu(open) {
+  const button = document.querySelector("#site-header [data-mobile-nav]");
+  const label = open ? tx("Close menu", "关闭菜单") : tx("Open menu", "打开菜单");
+  button.textContent = open ? label : tx("Menu", "菜单");
+  button.setAttribute("aria-label", label);
+  button.setAttribute("aria-expanded", String(open));
+  document.getElementById("main-nav").classList.toggle("is-open", open);
+}
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || document.querySelector("dialog[open]")) return;
+  const button = document.querySelector('#site-header [data-mobile-nav][aria-expanded="true"]');
+  if (!button?.getClientRects().length) return;
+  event.preventDefault();
+  setMobileMenu(false);
+  button.focus();
+});
 function header() {
   const currentPath = (location.hash || "#/discover").split("?")[0];
   const routePath = currentPath.startsWith("#/reviews/") ? "#/reviews" : currentPath;
@@ -126,14 +142,11 @@ function header() {
   const menuButton = siteHeader.querySelector("[data-mobile-nav]");
   const mainNav = siteHeader.querySelector("#main-nav");
   menuButton?.addEventListener("click", () => {
-    const open = menuButton.getAttribute("aria-expanded") !== "true";
-    menuButton.setAttribute("aria-expanded", String(open));
-    mainNav.classList.toggle("is-open", open);
+    setMobileMenu(menuButton.getAttribute("aria-expanded") !== "true");
   });
   mainNav?.querySelectorAll("a").forEach((link) => {
     link.addEventListener("click", () => {
-      menuButton?.setAttribute("aria-expanded", "false");
-      mainNav.classList.remove("is-open");
+      setMobileMenu(false);
     });
   });
   siteHeader.querySelectorAll(".lang-option").forEach((button) => {
@@ -176,11 +189,7 @@ function updateHeaderLanguage() {
   };
   nav.querySelectorAll("a").forEach((a) => { a.textContent = labels[a.getAttribute("href")]; });
   siteHeader.querySelector(".lang-switch").setAttribute("aria-label", tx("Language", "语言"));
-  const menuButton = siteHeader.querySelector("[data-mobile-nav]");
-  if (menuButton) {
-    menuButton.setAttribute("aria-label", tx("Open menu", "打开菜单"));
-    menuButton.textContent = tx("Menu", "菜单");
-  }
+  setMobileMenu(nav.classList.contains("is-open"));
   siteHeader.querySelectorAll(".lang-option").forEach((button) => {
     const active = button.dataset.lang === getLanguage();
     button.classList.toggle("is-active", active);
