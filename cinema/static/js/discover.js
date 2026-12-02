@@ -13,6 +13,7 @@ import {
   money,
   dateTime,
   timeOnly,
+  filmShowtimes,
   beijingDate,
   screenName,
   empty,
@@ -386,7 +387,7 @@ export async function renderFilm(ctx, fid) {
   const composer = `#/reviews/film/${encodeURIComponent(fid)}?focus=rating`;
   const rateLink = ctx.user ? composer : "#/login?next=" + encodeURIComponent(composer);
   ctx.updateLanguage = () => {
-    root.innerHTML = `<div class="breadcrumb"><a href="#/discover">${tx("Movies & showtimes", "影片与场次")}</a>${icon("chevron")}<span>${tx("Film details", "影片详情")}</span></div><div class="film-detail">${poster(film)}<div class="film-detail-copy"><p class="eyebrow">${film.archived ? tx("FROM THE CATALOGUE", "片单中") : tx("NOW SHOWING", "正在热映")}</p><h1>${esc(filmTitle(film))}</h1><div class="film-meta"><span>${film.duration_minutes} ${tx("min", "分钟")}</span>${film.genres.map((g) => `<span class="meta-sep">·</span><span>${esc(genreName(g))}</span>`).join("")}<span class="meta-sep">·</span><a class="rating" href="#/reviews/film/${esc(fid)}">${filmRating(film)}</a></div><p class="synopsis">${esc(filmSynopsis(film))}</p><div class="community-actions"><a class="button" href="#/discover?film_id=${esc(fid)}">${tx("Find showtimes", "查找场次")} ${icon("arrow")}</a><a class="button ghost" href="#/reviews/film/${esc(fid)}">${tx("Reviews & discussions", "影评与讨论")}</a></div><div class="film-community-entry"><p class="eyebrow">${tx("BEYOND THE CREDITS", "片尾之后")}</p><h3>${tx("What's your take?", "你怎么看？")}</h3><p>${tx("Give it a few stars, write a short review, or join the conversation. No booking required.", "打几颗星，写一条短评，或者加入讨论。不需要先订票。")}</p><a class="community-text-button" href="${esc(rateLink)}">${tx("Rate this film", "为这部影片评分")} ${icon("arrow")}</a></div></div></div>`;
+    root.innerHTML = `<div class="breadcrumb"><a href="#/discover">${tx("Movies & showtimes", "影片与场次")}</a>${icon("chevron")}<span>${tx("Film details", "影片详情")}</span></div><div class="film-detail">${poster(film)}<div class="film-detail-copy"><p class="eyebrow">${film.next_screening ? tx("UPCOMING SHOWTIMES", "近期排片") : tx("FROM THE CATALOGUE", "片单中")}</p><h1>${esc(filmTitle(film))}</h1><div class="film-meta"><span>${film.duration_minutes} ${tx("min", "分钟")}</span>${film.genres.map((g) => `<span class="meta-sep">·</span><span>${esc(genreName(g))}</span>`).join("")}<span class="meta-sep">·</span><a class="rating" href="#/reviews/film/${esc(fid)}">${filmRating(film)}</a></div><p class="synopsis">${esc(filmSynopsis(film))}</p><div class="community-actions">${filmShowtimes(film)}<a class="button ghost" href="#/reviews/film/${esc(fid)}">${tx("Reviews & discussions", "影评与讨论")}</a></div><div class="film-community-entry"><p class="eyebrow">${tx("BEYOND THE CREDITS", "片尾之后")}</p><h3>${tx("What's your take?", "你怎么看？")}</h3><p>${tx("Give it a few stars, write a short review, or join the conversation. No booking required.", "打几颗星，写一条短评，或者加入讨论。不需要先订票。")}</p><a class="community-text-button" href="${esc(rateLink)}">${tx("Rate this film", "为这部影片评分")} ${icon("arrow")}</a></div></div></div>`;
   };
   ctx.updateLanguage();
 }

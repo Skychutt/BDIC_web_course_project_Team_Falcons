@@ -24,7 +24,7 @@ try {
   await page.route("**/api/auth/csrf", route => respond(route, { csrf_token: "test" }));
   await page.route("**/api/ui/bootstrap", route => respond(route, { films, genres, districts: [], cinemas: [], available_dates: [] }));
   await page.route("**/api/screenings?*", route => respond(route, { items: [], total: 0, page: 1, page_size: 20 }));
-  await page.route("**/api/films/2", route => respond(route, films[1]));
+  await page.route("**/api/films/2", route => respond(route, { ...films[1], next_screening: { starts_at: "2026-12-04T18:00:00+08:00", cinema_name: "Test Cinema" } }));
   await page.goto((process.env.CINEMA_BASE_URL || "http://127.0.0.1:5002") + "/#/discover");
 
   const language = value => page.locator(`#site-header [data-lang="${value}"]`).click();
@@ -71,6 +71,7 @@ try {
   assert.equal(await page.locator(".film-detail img").getAttribute("src"), "/static/assets/inception.jpg");
   await page.getByRole("link", { name: "查找场次" }).click();
   assert.equal(await filmFilter.inputValue(), films[1].id);
+  assert.equal(await page.locator("input[name=date]").inputValue(), "2026-12-04");
   assert.equal(await filmFilter.locator("option:checked").textContent(), "盗梦空间");
   console.log("PASS film metadata, posters, carousel selection and showtime filters switch languages together");
 } finally {

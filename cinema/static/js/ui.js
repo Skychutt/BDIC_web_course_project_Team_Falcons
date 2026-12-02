@@ -1,3 +1,4 @@
+import { venueName } from "./venue-locale.js";
 import { filmArtwork } from './film-artwork.js';
 import { filmTitle } from './film-locale.js';
 import { getLanguage, tx } from "./locale.js";
@@ -30,6 +31,13 @@ export function dateTime(value, opts = {}) {
     hourCycle: "h23",
     ...opts,
   }).format(d);
+}
+export function filmShowtimes(film) {
+  const next = film.next_screening;
+  if (!next) return `<span class="muted">${tx("No upcoming showtimes available.", "暂无可售场次。")}</span>`;
+  const query = new URLSearchParams({ film_id: film.id, date: next.starts_at.slice(0, 10) });
+  return `<a class="button" href="#/discover?${esc(query.toString())}">${tx("Find showtimes", "查找场次")} ${icon("ticket")}</a>
+    <span class="muted">${tx("Next available", "最近可售")} · ${dateTime(next.starts_at)} · ${esc(venueName(next.cinema_name))}</span>`;
 }
 export const timeOnly = (value) =>
   new Intl.DateTimeFormat("en-GB", {

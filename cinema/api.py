@@ -145,7 +145,7 @@ def films():
 @api.get("/films/<int:fid>")
 def film(fid):
     with db().connect() as c:
-        return output(catalog.film_detail(c, fid))
+        return output(catalog.film_with_next_screening(c, fid, g.actor))
 
 
 @api.put("/films/<int:fid>/rating")

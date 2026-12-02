@@ -412,6 +412,29 @@ def film_detail(c, fid):
     return attach_ratings(c, [f])[0]
 
 
+def film_with_next_screening(c, fid, actor):
+    film = film_detail(c, fid)
+    film["next_screening"] = None
+    if film["archived"]:
+        return film
+    branch_id = actor["staff_cinema_id"] if actor and actor["role"] == "STAFF" else None
+    film["next_screening"] = one(c, """
+        SELECT s.id, s.starts_at, ci.name AS cinema_name
+        FROM screenings s JOIN cinemas ci ON ci.id=s.cinema_id
+        WHERE s.film_id=:fid AND s.status='PUBLISHED' AND ci.is_active=1 AND s.starts_at>:at
+          AND (:branch IS NULL OR s.cinema_id=:branch)
+          AND EXISTS (
+            SELECT 1 FROM seats st WHERE st.layout_id=s.layout_id AND NOT EXISTS (
+              SELECT 1 FROM seat_allocations a LEFT JOIN seat_holds h ON h.id=a.hold_id
+              WHERE a.screening_id=s.id AND a.seat_id=st.id
+                AND (a.state='SOLD' OR (h.status='ACTIVE' AND h.expires_at>:at))
+            )
+          )
+        ORDER BY s.starts_at, s.id LIMIT 1
+        """, fid=fid, branch=branch_id, at=now())
+    return film
+
+
 def save_rating(c, uid, fid, stars):
     execute(
         c,

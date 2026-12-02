@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import event
 
 from cinema import booking, catalog, management
-from cinema.core import Problem, db, get, ins, one, now, upd
+from cinema.core import Problem, db, execute, get, ins, one, now, upd
 
 
 def actor(env, name="customer"):
@@ -23,6 +23,43 @@ def client(env, name=None):
             session["user_id"] = str(actor(env, name)["id"])
             session["csrf"] = "frontend-test-csrf"
     return result
+
+
+def test_film_links_to_the_next_screening_with_an_available_seat(env):
+    ids = env["ids"]
+    first, second, tomorrow = ids["screenings"][:3]
+    film = ids["film_id"]
+    public = client(env)
+    def next_show():
+        detail = public.get(f"/api/films/{film}").json["data"]["next_screening"]
+        assert detail == public.get(f"/api/community/films/{film}").json["data"]["film"]["next_screening"]
+        return detail
+
+    # Keep one seat per screening in the active branch to exercise sellout and hold expiration.
+    layout = ids["layouts"][0]
+    seat = ids["seats"][str(layout)][0]
+    with db().begin() as c:
+        for cinema in ids["cinemas"][1:]:
+            upd(c, "cinemas", cinema, is_active=False)
+        execute(c, "DELETE FROM seats WHERE layout_id=:layout AND id<>:seat", layout=layout, seat=seat)
+    assert next_show()["id"] == str(first)
+    hold = booking.create_hold(actor(env), {"screening_id": first, "seat_ids": [seat]}, key())
+    assert next_show()["id"] == str(second)
+    env["clock"][0] = hold["expires_at"]
+    assert next_show()["id"] == str(first)
+    purchase(env)
+    with db().begin() as c:
+        upd(c, "screenings", second, status="CANCELLED")
+    result = next_show()
+    assert result["id"] == str(tomorrow)
+    assert result["starts_at"].startswith("2026-10-24")
+    with db().begin() as c:
+        upd(c, "films", film, archived=True)
+    assert next_show() is None
+    with db().begin() as c:
+        upd(c, "films", film, archived=False)
+        env["clock"][0] = get(c, "screenings", tomorrow)["starts_at"]
+    assert next_show() is None
 
 
 def test_screening_search_date_upper_bound(env):

@@ -59,7 +59,7 @@ def film_directory():
 @community.get("/films/<int:fid>")
 def overview(fid):
     with db().connect() as c:
-        film = catalog.film_detail(c, fid)
+        film = catalog.film_with_next_screening(c, fid, g.actor)
         counts = one(c, """SELECT
             (SELECT COUNT(*) FROM film_reviews WHERE film_id=:f) AS reviews,
             (SELECT COUNT(*) FROM film_threads WHERE film_id=:f AND deleted=0) AS threads""", f=fid)
