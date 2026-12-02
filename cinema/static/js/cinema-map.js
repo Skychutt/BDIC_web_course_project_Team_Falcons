@@ -14,7 +14,7 @@ const words = {
     idle: "Load AMap to explore the city, or browse cinemas below.", loading: "Loading AMap…", ready: "Map ready. Use my location to compare distances.", locating: "Requesting location…",
     located: "Location found", accuracy: "Reported accuracy", unknownCity: "City could not be verified.",
     outside: "Your location is outside Beijing. This platform currently lists Beijing cinemas only.",
-    unavailable: "Location is unavailable. Try again or choose a district manually.", denied: "Location permission was denied. Allow it in your browser settings or choose a district manually.",
+    unavailable: "Location is unavailable. Try again or choose a district manually.", denied: "Location permission was denied. You can still open a cinema in AMap or copy its address below.",
     timeout: "Location timed out. Try again or choose a district manually.", insecure: "Location needs HTTPS or a local localhost connection.", unsupported: "This browser does not support location.",
     conversion: "AMap could not convert the position. Try again or choose a district manually.",
     load_failed: "AMap could not load. Check the connection and map configuration, or continue browsing below.",
@@ -34,7 +34,7 @@ const words = {
     idle: "打开高德地图浏览城市，或直接查看下方影院。", loading: "正在加载高德地图…", ready: "地图已加载，可点击定位比较距离。", locating: "正在请求定位…",
     located: "定位成功", accuracy: "设备报告精度", unknownCity: "暂时无法确认所在城市。",
     outside: "你的位置在北京以外，平台目前仅有北京影院。",
-    unavailable: "暂时无法定位，请重试或手动选择行政区。", denied: "浏览器未授权定位。可在浏览器设置中允许，或手动选择行政区。",
+    unavailable: "暂时无法定位，请重试或手动选择行政区。", denied: "未获得定位权限。你仍可在下方打开影院的高德地图位置，或复制影院地址。",
     timeout: "定位超时，请重试或手动选择行政区。", insecure: "定位需要 HTTPS 或本机 localhost 环境。", unsupported: "当前浏览器不支持定位。",
     conversion: "高德坐标转换暂时失败，请重试或手动选择行政区。",
     load_failed: "高德地图加载失败，请检查网络和地图配置，也可继续浏览下方影院。",
@@ -172,6 +172,17 @@ export async function renderCinemaMap(ctx) {
       ${photo ? `<a class="cinema-photo-credit" href="${photo.source}" target="_blank" rel="noopener noreferrer">${esc(tx(...photo.caption))} · ${tx("Source", "来源")} ↗</a>` : ""}
     </div>`;
   }
+  function cinemaAddress(cinema) {
+    const address = venueAddress(cinema.name, cinema.address);
+    const marker = cinema.position && new URLSearchParams({
+      position: cinema.position.join(","), coordinate: "gaode", name: cinema.name,
+    });
+    return `<p>${icon("pin")} <span data-address>${esc(address || t("city"))}</span></p>
+      <div class="actions">
+        ${address ? `<button type="button" class="button link small" data-copy-address>${tx("Copy address", "复制地址")}</button>` : ""}
+        ${marker ? `<a class="button link small" href="https://uri.amap.com/marker?${esc(marker.toString())}" target="_blank" rel="noopener noreferrer">${tx("Open in AMap", "在高德地图中打开")} ↗</a>` : ""}
+      </div>`;
+  }
   function rememberList(cinemaId = null, linkTop = null) {
     history.replaceState({ ...history.state, cinemaList: { district, cinemaId, linkTop } }, "");
   }
@@ -180,7 +191,7 @@ export async function renderCinemaMap(ctx) {
     const missing = values.filter((c) => !c.position).length;
     el("count").textContent = `${values.length} ${t("count")}`;
     el("missing").textContent = missing ? `${missing} ${t("missing")}` : "";
-    el("list").innerHTML = values.map((c) => `<article class="cinema-card${String(activeCinemaId) === String(c.id) ? " is-selected" : ""}" data-cinema="${esc(c.id)}">${cinemaCover(c)}<div class="cinema-card-body"><p class="eyebrow">${esc(venueBrand(c.brand))}</p><h2>${esc(venueName(c.name))}</h2><p>${icon("pin")} ${esc(venueAddress(c.name, c.address))}</p><p class="cinema-distance">${c.distance != null ? `${t("distance")} · ${(c.distance / 1000).toFixed(1)} km` : c.position ? "" : t("unlocated")}</p>${routeSummary(c)}<div class="map-card-actions"><a class="button ghost wide" data-showtimes href="#/discover?${new URLSearchParams({ cinema_id: c.id, district_id: c.district_id })}">${t("showtimes")} ${icon("arrow")}</a>${c.position ? `<button type="button" class="button secondary wide" data-pin="${esc(c.id)}">${t("onMap")}</button><button type="button" class="button wide" data-route="${esc(c.id)}">${t("routes")}</button>` : ""}</div></div></article>`).join("") || empty(t("nomatch"));
+    el("list").innerHTML = values.map((c) => `<article class="cinema-card${String(activeCinemaId) === String(c.id) ? " is-selected" : ""}" data-cinema="${esc(c.id)}">${cinemaCover(c)}<div class="cinema-card-body"><p class="eyebrow">${esc(venueBrand(c.brand))}</p><h2>${esc(venueName(c.name))}</h2>${cinemaAddress(c)}<p class="cinema-distance">${c.distance != null ? `${t("distance")} · ${(c.distance / 1000).toFixed(1)} km` : c.position ? "" : t("unlocated")}</p>${routeSummary(c)}<div class="map-card-actions"><a class="button ghost wide" data-showtimes href="#/discover?${new URLSearchParams({ cinema_id: c.id, district_id: c.district_id })}">${t("showtimes")} ${icon("arrow")}</a>${c.position ? `<button type="button" class="button secondary wide" data-pin="${esc(c.id)}">${t("onMap")}</button><button type="button" class="button wide" data-route="${esc(c.id)}">${t("routes")}</button>` : ""}</div></div></article>`).join("") || empty(t("nomatch"));
     el("list").querySelectorAll("[data-pin]").forEach((button) => {
       button.onclick = () => run(async () => {
         await ensureMap();
@@ -297,6 +308,20 @@ export async function renderCinemaMap(ctx) {
       expireTimer = setTimeout(() => { if (!disposed) clearLocation("expired"); }, 10 * 60 * 1000);
     };
     el("clear").onclick = () => clearLocation();
+    el("list").addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-copy-address]");
+      if (!button) return;
+      const address = button.closest("[data-cinema]").querySelector("[data-address]");
+      try {
+        await navigator.clipboard.writeText(address.textContent);
+        if (address.isConnected) ctx.toast(tx("Cinema address copied.", "已复制影院地址。"));
+      } catch {
+        if (!address.isConnected) return;
+        const selection = window.getSelection();
+        selection.selectAllChildren(address);
+        ctx.toast(tx("Select Copy to copy the highlighted address.", "地址已选中，请使用系统的复制功能。"));
+      }
+    });
     el("list").addEventListener("click", (event) => {
       const link = event.target.closest("a[data-showtimes]");
       if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
