@@ -21,7 +21,7 @@ def seat_zone(row_no, row_count):
     )
 
 
-def available_seats_by_screening(c, screenings):
+def seat_inventory(c, screenings):
     """Reuse each layout's seats, but exclude allocations only from their own show."""
     layout_ids = in_ids(s["layout_id"] for s in screenings)
     seats_by_layout = defaultdict(list)
@@ -42,18 +42,19 @@ def available_seats_by_screening(c, screenings):
     ):
         occupied[allocation["screening_id"]].add(allocation["seat_id"])
 
-    available = {}
+    centers = {lid: layout_center(seats) for lid, seats in seats_by_layout.items()}
+    inventory = {}
     for show in screenings:
         seats = seats_by_layout[show["layout_id"]]
         taken = occupied[show["id"]]
         if taken:
             seats = [seat for seat in seats if seat["id"] not in taken]
-        available[show["id"]] = seats
-    return available
+        inventory[show["id"]] = seats, centers.get(show["layout_id"])
+    return inventory
 
 
 def available_seats(c, s):
-    return available_seats_by_screening(c, [s])[s["id"]]
+    return seat_inventory(c, [s])[s["id"]][0]
 
 
 def contiguous_blocks(seats, size):
@@ -68,25 +69,28 @@ def contiguous_blocks(seats, size):
                 yield block
 
 
+def layout_center(seats):
+    # Full layout coordinates include aisles and keep the centre fixed as seats sell.
+    xs = [s.get("map_x", s["seat_no"]) for s in seats]
+    ys = [s.get("map_y", s["row_no"]) for s in seats]
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+
+
+def block_rank(block, center):
+    x = sum(s.get("map_x", s["seat_no"]) for s in block) / len(block)
+    y = sum(s.get("map_y", s["row_no"]) for s in block) / len(block)
+    distance = (x - center[0]) ** 2 + (y - center[1]) ** 2
+    return distance, block[0]["row_no"], block[0]["seat_no"]
+
+
 def next_adjacent_seat_ids(seats, size, selected_ids, zone=None, *, restart=False):
     selectable = (seat for seat in seats if seat["state"] == "AVAILABLE" or seat["held_by_me"])
     blocks = list(contiguous_blocks(selectable, size))
     if not blocks:
         return []
 
-    # Use the whole auditorium, including sold seats and the space taken by aisles.
-    xs = [seat.get("map_x", seat["seat_no"]) for seat in seats]
-    ys = [seat.get("map_y", seat["row_no"]) for seat in seats]
-    center_x = (min(xs) + max(xs)) / 2
-    center_y = (min(ys) + max(ys)) / 2
-
-    def center_rank(block):
-        x = sum(s.get("map_x", s["seat_no"]) for s in block) / size
-        y = sum(s.get("map_y", s["row_no"]) for s in block) / size
-        distance = (x - center_x) ** 2 + (y - center_y) ** 2
-        return distance, block[0]["row_no"], block[0]["seat_no"]
-
-    blocks.sort(key=center_rank)
+    center = layout_center(seats)
+    blocks.sort(key=lambda block: block_rank(block, center))
     preferred, others = [], []
     for block in blocks:
         group = preferred if zone and block[0]["zone"] == zone else others
@@ -102,20 +106,14 @@ def next_adjacent_seat_ids(seats, size, selected_ids, zone=None, *, restart=Fals
     return max(options, key=lambda option: len(selected_ids.intersection(option)))
 
 
-def choose_seats(seats, size, row_count, preference=None):
+def choose_seats(seats, size, row_count, preference=None, *, center=None):
     preferred = lambda st: int(
         preference is not None and seat_zone(st["row_no"], row_count) == preference
     )
     blocks = list(contiguous_blocks(seats, size))
     if blocks:
-        chosen = min(
-            blocks,
-            key=lambda b: (
-                -sum(preferred(s) for s in b),
-                b[0]["row_no"],
-                b[0]["seat_no"],
-            ),
-        )
+        center = center or layout_center(seats)
+        chosen = min(blocks, key=lambda block: (-preferred(block[0]), block_rank(block, center)))
         adjacent = True
     else:
         chosen = sorted(
@@ -287,7 +285,7 @@ def search(c, filters, *, end_exclusive=False):
         candidates = [s for s in candidates if s["film_id"] in ratings]
 
     if candidates:
-        seats_by_screening = available_seats_by_screening(c, candidates)
+        inventory = seat_inventory(c, candidates)
         screening_ids = in_ids(s["id"] for s in candidates)
         fares_by_screening = defaultdict(list)
         for fare in rows(
@@ -298,10 +296,10 @@ def search(c, filters, *, end_exclusive=False):
             fares_by_screening[fare.pop("screening_id")].append(fare)
 
     for s in candidates:
-        seats = seats_by_screening[s["id"]]
+        seats, center = inventory[s["id"]]
         if len(seats) < size:
             continue
-        s["suggestion"] = choose_seats(seats, size, s["row_count"], zone)
+        s["suggestion"] = choose_seats(seats, size, s["row_count"], zone, center=center)
         if contiguous_only and not s["suggestion"]["adjacent"]:
             continue
         s["available_count"] = len(seats)

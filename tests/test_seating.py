@@ -1,7 +1,7 @@
 from collections import defaultdict
 import pytest
 from cinema.seating import auditorium_layout
-from cinema.catalog import choose_seats, next_adjacent_seat_ids
+from cinema.catalog import choose_seats, layout_center, next_adjacent_seat_ids
 
 
 @pytest.mark.parametrize("kind,nrows,total,counts", [
@@ -86,5 +86,8 @@ def test_first_recommendation_centres_the_group_on_the_full_seat_map():
         if seat["map_x"] < 10:
             seat["state"] = "SOLD"
     assert next_adjacent_seat_ids(seats[::-1], 2, set()) == pair
+    available = [s for s in reversed(seats) if s["state"] == "AVAILABLE"]
+    search = choose_seats(available, 2, layout["row_count"], center=layout_center(seats))
+    assert search["seat_ids"] == pair
     other = next_adjacent_seat_ids(seats, 2, set(pair))
     assert other != pair and len(other) == 2

@@ -69,10 +69,10 @@ def preview(actor, sid, regular_count, student_count, coupon_id=None, source_id=
         require(regular_count is not None and student_count is not None, "FARE_SELECTION", "Confirm regular and student ticket counts")
         count = regular_count + student_count
         require(1 <= count <= 12, "PARTY_SIZE", "Choose 1 to 12 tickets")
-        available = catalog.available_seats(c, s)
+        available, center = catalog.seat_inventory(c, [s])[s["id"]]
         require(len(available) >= count, "SEAT_UNAVAILABLE", "Not enough seats remain", 409)
         layout = get(c, "layouts", s["layout_id"])
-        suggestion = catalog.choose_seats(available, count, layout["row_count"], zone)
+        suggestion = catalog.choose_seats(available, count, layout["row_count"], zone, center=center)
         choices = [dict(seat_id=seat, fare_type="STANDARD" if i < regular_count else "STUDENT")
                    for i, seat in enumerate(suggestion["seat_ids"])]
         value = booking.price_selection(c, context, choices, coupon_id)

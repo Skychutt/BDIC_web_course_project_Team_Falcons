@@ -149,7 +149,10 @@ def test_search_batches_inventory_but_keeps_seats_and_fares_per_screening(env):
     management.update_fares(actor(env, "manager1"), late, {
         "revision_no": 1, "fares": {"STANDARD": 12000, "STUDENT": 4000}
     })
-    hold = booking.create_hold(actor(env), {"screening_id": late, "seat_ids": [seats[2]]}, key())
+    with db().connect() as c:
+        hall = catalog.seatmap(c, late)["seats"]
+        central_pair = catalog.next_adjacent_seat_ids(hall, 2, set())
+    hold = booking.create_hold(actor(env), {"screening_id": late, "seat_ids": central_pair[:1]}, key())
     filters = {"date": "2026-10-23", "party_size": 2}
     with db().connect() as c:
         queries = []
@@ -159,8 +162,10 @@ def test_search_batches_inventory_but_keeps_seats_and_fares_per_screening(env):
         queries.clear()
         shows = {s["id"]: s for s in catalog.search(c, filters)["items"]}
         assert len(shows) > 1 and len(queries) == single_count
-        assert shows[early]["suggestion"]["seat_ids"] == seats[2:4]  # Across the aisle from seat 2.
-        assert shows[late]["suggestion"]["seat_ids"] == seats[:2]
+        assert shows[early]["suggestion"]["seat_ids"] == central_pair
+        expected = catalog.next_adjacent_seat_ids(catalog.seatmap(c, late)["seats"], 2, set())
+        assert central_pair[0] not in expected
+        assert shows[late]["suggestion"]["seat_ids"] == expected
         assert shows[late]["available_count"] == shows[early]["available_count"] == len(seats) - 1
         budget = {**filters, "fare_type": "student", "budget_minor": 8000, "budget_scope": "total"}
         assert [s["id"] for s in catalog.search(c, budget)["items"]] == [late]
