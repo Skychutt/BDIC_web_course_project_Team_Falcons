@@ -106,9 +106,11 @@ const cinemaPhotos = {
 export async function renderCinemaMap(ctx) {
   const { root, api, bootstrap } = ctx;
   const districts = bootstrap.districts;
+  const saved = history.state?.cinemaList;
+  let district = districts.some(d => d.id === saved?.district) ? saved.district : "";
   let config;
   try { config = await api.request("/maps/config"); } catch { config = { enabled: false }; }
-  let language = getLanguage(), district = "", nearest = false, position = null, address = null, accuracy = null;
+  let language = getLanguage(), nearest = false, position = null, address = null, accuracy = null;
   let activeCinemaId = null, routeInfo = null;
   let locate;
   let map, disposed = false, running = false, expireTimer, requestVersion = 0;
@@ -170,12 +172,15 @@ export async function renderCinemaMap(ctx) {
       ${photo ? `<a class="cinema-photo-credit" href="${photo.source}" target="_blank" rel="noopener noreferrer">${esc(tx(...photo.caption))} · ${tx("Source", "来源")} ↗</a>` : ""}
     </div>`;
   }
+  function rememberList(cinemaId = null, linkTop = null) {
+    history.replaceState({ ...history.state, cinemaList: { district, cinemaId, linkTop } }, "");
+  }
   function draw() {
     const values = orderedCinemas(bootstrap.cinemas, position, district, nearest);
     const missing = values.filter((c) => !c.position).length;
     el("count").textContent = `${values.length} ${t("count")}`;
     el("missing").textContent = missing ? `${missing} ${t("missing")}` : "";
-    el("list").innerHTML = values.map((c) => `<article class="cinema-card${String(activeCinemaId) === String(c.id) ? " is-selected" : ""}" data-cinema="${esc(c.id)}">${cinemaCover(c)}<div class="cinema-card-body"><p class="eyebrow">${esc(venueBrand(c.brand))}</p><h2>${esc(venueName(c.name))}</h2><p>${icon("pin")} ${esc(venueAddress(c.name, c.address))}</p><p class="cinema-distance">${c.distance != null ? `${t("distance")} · ${(c.distance / 1000).toFixed(1)} km` : c.position ? "" : t("unlocated")}</p>${routeSummary(c)}<div class="map-card-actions"><a class="button ghost wide" href="#/discover?${new URLSearchParams({ cinema_id: c.id, district_id: c.district_id })}">${t("showtimes")} ${icon("arrow")}</a>${c.position ? `<button type="button" class="button secondary wide" data-pin="${esc(c.id)}">${t("onMap")}</button><button type="button" class="button wide" data-route="${esc(c.id)}">${t("routes")}</button>` : ""}</div></div></article>`).join("") || empty(t("nomatch"));
+    el("list").innerHTML = values.map((c) => `<article class="cinema-card${String(activeCinemaId) === String(c.id) ? " is-selected" : ""}" data-cinema="${esc(c.id)}">${cinemaCover(c)}<div class="cinema-card-body"><p class="eyebrow">${esc(venueBrand(c.brand))}</p><h2>${esc(venueName(c.name))}</h2><p>${icon("pin")} ${esc(venueAddress(c.name, c.address))}</p><p class="cinema-distance">${c.distance != null ? `${t("distance")} · ${(c.distance / 1000).toFixed(1)} km` : c.position ? "" : t("unlocated")}</p>${routeSummary(c)}<div class="map-card-actions"><a class="button ghost wide" data-showtimes href="#/discover?${new URLSearchParams({ cinema_id: c.id, district_id: c.district_id })}">${t("showtimes")} ${icon("arrow")}</a>${c.position ? `<button type="button" class="button secondary wide" data-pin="${esc(c.id)}">${t("onMap")}</button><button type="button" class="button wide" data-route="${esc(c.id)}">${t("routes")}</button>` : ""}</div></div></article>`).join("") || empty(t("nomatch"));
     el("list").querySelectorAll("[data-pin]").forEach((button) => {
       button.onclick = () => run(async () => {
         await ensureMap();
@@ -223,7 +228,9 @@ export async function renderCinemaMap(ctx) {
     el("canvas").hidden = false;
     const frame = createMapFrame(el("canvas"), (id) => {
       const cinema = bootstrap.cinemas.find((c) => c.id === id && c.is_active);
-      if (cinema) ctx.navigate("#/discover?" + new URLSearchParams({cinema_id:cinema.id, district_id:cinema.district_id}));
+      if (!cinema || disposed || !root.isConnected) return;
+      rememberList(cinema.id);
+      ctx.navigate("#/discover?" + new URLSearchParams({cinema_id:cinema.id, district_id:cinema.district_id}));
     }, config);
     map = frame;
     try { await frame.ready; }
@@ -290,7 +297,17 @@ export async function renderCinemaMap(ctx) {
       expireTimer = setTimeout(() => { if (!disposed) clearLocation("expired"); }, 10 * 60 * 1000);
     };
     el("clear").onclick = () => clearLocation();
-    el("district").onchange = () => { district = el("district").value; draw(); };
+    el("list").addEventListener("click", (event) => {
+      const link = event.target.closest("a[data-showtimes]");
+      if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        rememberList(link.closest("[data-cinema]").dataset.cinema, link.getBoundingClientRect().top);
+      }
+    });
+    el("district").onchange = () => {
+      district = el("district").value;
+      rememberList();
+      draw();
+    };
     el("nearest").onchange = () => { nearest = el("nearest").checked; draw(); };
   }
   function updateLanguage() {
@@ -308,5 +325,16 @@ export async function renderCinemaMap(ctx) {
   ctx.updateLanguage = updateLanguage;
   mount();
   updateLanguage();
+  if (saved?.cinemaId && root.isConnected) {
+    const link = root.querySelector(`[data-cinema="${CSS.escape(saved.cinemaId)}"] a[data-showtimes]`);
+    if (link) {
+      link.focus({ preventScroll: true });
+      if (Number.isFinite(saved.linkTop) && saved.linkTop >= 0 && saved.linkTop < window.innerHeight) {
+        window.scrollBy({ top: link.getBoundingClientRect().top - saved.linkTop, behavior: "instant" });
+      } else {
+        link.scrollIntoView({ block: "center", behavior: "instant" });
+      }
+    }
+  }
   return () => { disposed = true; ++requestVersion; clearTimeout(expireTimer); map?.destroy(); position = address = null; };
 }

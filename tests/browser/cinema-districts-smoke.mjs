@@ -49,6 +49,23 @@ try {
     assert.deepEqual(await cards.locator(".cinema-cover-label > small").allTextContents(), cinemas.map(() => caption));
   }
   console.log("PASS district options and cinema covers switch language and keep the selected cinemas");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = cards.last();
+  const cinemaId = await card.getAttribute("data-cinema");
+  const showtimes = card.getByRole("link", { name: "See showtimes" });
+  await showtimes.scrollIntoViewIfNeeded();
+  const originalTop = (await showtimes.boundingBox()).y;
+  await showtimes.click();
+  await page.locator("#search-form").waitFor();
+  assert.equal(await page.locator('#search-form select[name="cinema_id"]').inputValue(), cinemaId);
+  await page.goBack();
+  await district.waitFor();
+  assert.equal(await district.inputValue(), dongcheng.id);
+  assert.deepEqual(await cardIds(), cinemas);
+  assert.equal(await showtimes.evaluate(link => link === document.activeElement), true);
+  assert.ok(Math.abs((await showtimes.boundingBox()).y - originalTop) < 3);
+  console.log("PASS mobile Back restores the district, cinema list, and showtimes link at its previous position");
 } finally {
   await browser.close();
 }
