@@ -41,6 +41,7 @@ function localizedPage(ctx, render, bind) {
 }
 
 export async function renderReviews(ctx) {
+  let saved = history.state?.reviewList;
   const films = await ctx.api.request("/community/films");
   const count = films.reduce((n, f) => n + f.review_count + f.thread_count, 0);
   localizedPage(ctx, () => {
@@ -62,10 +63,36 @@ export async function renderReviews(ctx) {
       ctx.root.querySelector(".community-result-count").textContent = tx(`${list.length} ${list.length === 1 ? "film" : "films"} to explore`, `${list.length} 部影片`);
       ctx.root.querySelector(".review-film-grid").innerHTML = list.length ? list.map(f => `<a class="review-film-card" href="${filmURL(f.id)}"><div class="review-card-art">${poster(f)}<span class="review-card-cta">${tx("Join the conversation", "参与讨论")} ${icon("arrow")}</span></div><div class="review-card-copy"><p class="review-card-genres">${genreNames(f) || tx("Film", "电影")} · ${f.duration_minutes} ${tx("min", "分钟")}</p><h3>${esc(filmTitle(f))}</h3><div class="review-card-rating">${stars(f.rating.average)}<strong>${f.rating.average == null ? "—" : Number(f.rating.average).toFixed(1)}</strong><span>/ 10</span></div><p class="review-card-activity">${number(f.review_count)} ${tx("short reviews", "条短评")} <span>·</span> ${number(f.thread_count)} ${tx("discussions", "个讨论")}</p></div></a>`).join("") : empty(tx("No films found", "没有找到影片"), tx("Try another title or choose a different genre.", "请尝试其他片名或类型。"));
     }
+    function remember(card = null) {
+      history.replaceState({
+        ...history.state,
+        reviewList: { ...Object.fromEntries(new FormData(form)), filmLink: card?.hash },
+      }, "");
+    }
     form.oninput = draw;
+    form.onchange = () => remember();
+    ctx.root.querySelector(".review-film-grid").onclick = event => {
+      const card = event.target.closest(".review-film-card");
+      if (card && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) remember(card);
+    };
     form.onsubmit = event => event.preventDefault();
     ctx.root.querySelector(".reviews-explore").onclick = event => { event.preventDefault(); form.scrollIntoView({ behavior: "smooth", block: "center" }); form.elements.q.focus({ preventScroll: true }); };
+    if (saved) {
+      form.elements.q.value = saved.q || "";
+      for (const name of ["genre", "sort"]) {
+        const select = form.elements[name];
+        if ([...select.options].some(option => option.value === saved[name])) select.value = saved[name];
+      }
+    }
     draw();
+    if (saved?.filmLink && ctx.root.isConnected) {
+      const card = [...ctx.root.querySelectorAll(".review-film-card")].find(link => link.hash === saved.filmLink);
+      if (card) {
+        card.focus({ preventScroll: true });
+        card.scrollIntoView({ block: "center", behavior: "instant" });
+      }
+    }
+    saved = null;
   });
 }
 
