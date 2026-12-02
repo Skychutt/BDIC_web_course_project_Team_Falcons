@@ -147,7 +147,7 @@ def search(c, filters, *, end_exclusive=False):
         "page_size",
         "exclude_screening_id",
         "screening_id", "genre", "keyword", "min_rating", "rated_only", "sort_by_rating",
-        "budget_minor", "budget_scope", "fare_type", "require_contiguous",
+        "budget_minor", "budget_scope", "fare_type", "student_count", "require_contiguous",
     }
     require(
         not set(filters) - allowed,
@@ -173,7 +173,15 @@ def search(c, filters, *, end_exclusive=False):
         budget = integer(budget, "budget_minor", 0, 10000000)
         require(filters.get("budget_scope") in ("per_ticket", "total"), "VALIDATION", "Specify budget per ticket or total")
     fare_type = filters.get("fare_type", "regular")
-    require(fare_type in ("regular", "student"), "VALIDATION", "Unknown fare type")
+    require(fare_type in ("regular", "student", "mixed"), "VALIDATION", "Unknown fare type")
+    if fare_type == "mixed":
+        require(size >= 2, "VALIDATION", "Mixed fares require at least two tickets")
+        students = integer(filters.get("student_count"), "student_count", 1, size - 1)
+    else:
+        require("student_count" not in filters, "VALIDATION", "Specify student_count only for mixed fares")
+        students = size if fare_type == "student" else 0
+    counts = {"STANDARD": size - students, "STUDENT": students}
+    required_fares = [kind for kind, count in counts.items() if count]
     for field in ("genre", "keyword"):
         require(isinstance(filters.get(field, ""), str) and len(filters.get(field, "")) <= 100,
                 "VALIDATION", "Invalid film filter")
@@ -298,9 +306,14 @@ def search(c, filters, *, end_exclusive=False):
             continue
         s["available_count"] = len(seats)
         s["fares"] = fares_by_screening[s["id"]]
+        prices = {f["fare_type"]: f["price_minor"] for f in s["fares"]}
+        priced = all(kind in prices for kind in required_fares)
+        s["group_price_minor"] = sum(prices[kind] * counts[kind] for kind in required_fares) if priced else None
+        if not priced and (fare_type == "mixed" or budget is not None):
+            continue
         if budget is not None:
-            fare = next((f["price_minor"] for f in s["fares"] if f["fare_type"] == ("STANDARD" if fare_type == "regular" else "STUDENT")), None)
-            if fare is None or fare * (size if filters["budget_scope"] == "total" else 1) > budget:
+            cost = s["group_price_minor"] if filters["budget_scope"] == "total" else max(prices[kind] for kind in required_fares)
+            if cost > budget:
                 continue
         s["rating"] = ratings[s["film_id"]]
         result.append(s)

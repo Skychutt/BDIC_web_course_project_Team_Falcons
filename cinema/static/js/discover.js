@@ -48,10 +48,23 @@ function reversedTimeRange(start, end) {
   const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
   return clock.test(start) && clock.test(end) && start > end;
 }
+function mixLabel(standard, students) {
+  return tx(`${standard} standard + ${students} student`, `${standard} 张标准票 + ${students} 张学生票`);
+}
+function fareOptions(size, selection) {
+  const fares = [
+    { id: "regular", name: tx("Standard", "标准票") },
+    { id: "student", name: tx("Student", "学生票") },
+  ];
+  for (let students = 1; students < Math.min(size, 12); students++) {
+    fares.push({ id: "mixed-" + students, name: mixLabel(size - students, students) });
+  }
+  return fares.map(({ id, name }) => `<option value="${id}" ${id === selection ? "selected" : ""}>${name}</option>`).join("");
+}
 function comparisonFields(f) {
   const budget = f.budget_yuan ?? (f.budget_minor === undefined ? "" : Number(f.budget_minor) / 100);
   return `<label class="field"><span>${tx("Ticket type", "票种")}</span><select name="fare_type">
-      <option value="regular">${tx("Standard", "标准票")}</option><option value="student" ${f.fare_type === "student" ? "selected" : ""}>${tx("Student", "学生票")}</option>
+      ${fareOptions(Number(f.party_size), f.fare_type === "mixed" ? "mixed-" + f.student_count : f.fare_type)}
     </select></label>
     <label class="field"><span>${tx("Maximum budget (¥)", "最高预算（¥）")}</span><input type="number" name="budget_yuan" min="0" max="100000" step="0.01" placeholder="${tx("No limit", "不限")}" value="${esc(budget)}"></label>
     <label class="field"><span>${tx("Budget applies to", "预算按")}</span><select name="budget_scope">
@@ -69,7 +82,7 @@ function fields(bootstrap, f, source, compact = false) {
   const genres = bootstrap.genres.map((genre) => ({ id: genre.id, name: genreName(genre) }));
   const fixed = source ? "disabled" : "";
   const expanded = f.film_id || f.genre_id || f.zone || f.screen_type || f.start_from || f.start_to
-    || f.fare_type === "student" || f.budget_minor !== undefined || f.budget_scope === "per_ticket" || f.require_contiguous;
+    || (f.fare_type && f.fare_type !== "regular") || f.budget_minor !== undefined || f.budget_scope === "per_ticket" || f.require_contiguous;
   const people = Array.from({ length: 12 }, (_, i) => {
     const count = i + 1;
     return `<option value="${count}" ${String(count) === String(f.party_size) ? "selected" : ""}>${peopleLabel(count)}</option>`;
@@ -109,6 +122,10 @@ function bindCinemaFilter(form, bootstrap, source) {
 }
 function formFilters(form, source) {
   const result = showtimeFilters(new FormData(form), source);
+  if (result.fare_type?.startsWith("mixed-")) {
+    result.student_count = result.fare_type.slice(6);
+    result.fare_type = "mixed";
+  }
   const budget = form.elements.budget_yuan;
   if (budget && budget.value !== "") result.budget_minor = String(Math.round(budget.valueAsNumber * 100));
   return result;
@@ -126,16 +143,17 @@ function sessionCard(s, cinema, source, filters) {
   const student = !source && filters.fare_type === "student";
   const price = s.fares.find((fare) => fare.fare_type === (student ? "STUDENT" : "STANDARD"))?.price_minor;
   const count = s.suggestion.seat_ids.length;
-  const total = price == null
+  const mixed = !source && filters.fare_type === "mixed";
+  const total = s.group_price_minor == null
     ? tx("Price unavailable", "暂无价格")
-    : tx(`${money(count * price)} total before coupons`, `优惠前合计 ${money(count * price)}`);
-  const ticketLabel = tx(
+    : tx(`${money(s.group_price_minor)} total before coupons`, `优惠前合计 ${money(s.group_price_minor)}`);
+  const ticketLabel = mixed ? mixLabel(count - Number(filters.student_count), Number(filters.student_count)) : tx(
     `${count} ${student ? "student" : "standard"} ticket${count === 1 ? "" : "s"}`,
     `${count} 张${student ? "学生票" : "标准票"}`,
   );
   const comparison = source ? "" : `<span class="session-total">${ticketLabel} · ${total}</span>`;
   return `<a class="session-button" href="${esc(seatLink(s, source, filters))}" aria-label="${esc(timeOnly(s.starts_at))} ${tx("at", "·")} ${esc(venueName(cinema?.name || s.cinema_name))}${source ? "" : `, ${ticketLabel}, ${total}`}, ${tx("choose seats", "选座")}">
-    <span class="session-time">${timeOnly(s.starts_at)}</span><span class="session-price">${price == null ? "—" : money(price)}${source ? "" : " " + tx("each", "每张")}</span>
+    <span class="session-time">${timeOnly(s.starts_at)}</span><span class="session-price">${mixed ? money(s.group_price_minor) : price == null ? "—" : money(price)}${source ? "" : mixed ? " " + tx("total", "合计") : " " + tx("each", "每张")}</span>
     <span class="session-end">${tx("Ends", "散场")} ${timeOnly(s.ends_at)}</span><span class="session-screen">${esc(screenName(s.screen_type))} · ${esc(auditoriumName(s.screen_name))}</span>
     ${comparison}<span class="session-availability">${icon("check")}${s.suggestion.adjacent ? tx("Seats together available", "有连座") : tx("Separate seats suggested", "建议分开坐")} · ${s.available_count} ${tx("left", "座可选")}</span></a>`;
 }
@@ -251,6 +269,15 @@ export async function renderDiscover(ctx) {
     const form = root.querySelector("#search-form");
     if (previous) form.querySelector(".search-advanced").open = advancedOpen;
     bindCinemaFilter(form, bootstrap, source);
+    if (!source) {
+      const { party_size: party, fare_type: fare } = form.elements;
+      party.addEventListener("change", () => {
+        const size = Number(party.value);
+        const students = Number(fare.value.split("-")[1]);
+        const selection = students >= size ? "student" : fare.value;
+        fare.innerHTML = fareOptions(size, selection);
+      });
+    }
     const { start_from: start, start_to: end } = form.elements;
     const timeError = form.querySelector("#time-range-error");
     function checkTimeRange() {

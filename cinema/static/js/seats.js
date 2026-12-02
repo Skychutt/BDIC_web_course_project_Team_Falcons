@@ -265,7 +265,11 @@ export async function renderSeats(ctx, sid) {
     return map.seats.filter((seat) => state.selected.has(seat.id));
   }
   const searchFilters = showtimeFilters(params, state.source);
-  const searchFare = searchFilters.fare_type === "student" ? "STUDENT" : "STANDARD";
+  function searchFare(index) {
+    const student = searchFilters.fare_type === "student" ||
+      (searchFilters.fare_type === "mixed" && index < Number(searchFilters.student_count));
+    return student ? "STUDENT" : "STANDARD";
+  }
   function savedFareMix() {
     const mix = (params.get("fare_mix") || "").split(",");
     return !state.source && mix.length <= 12 && mix.every(f => f === "STANDARD" || f === "STUDENT") ? mix : [];
@@ -286,7 +290,7 @@ export async function renderSeats(ctx, sid) {
       const preferred = retained.get(seat.id) || unassigned.shift();
       return {
         seat_id: seat.id,
-        fare_type: state.fares[seat.id] || original[i]?.fare_type || preferred || searchFare,
+        fare_type: state.fares[seat.id] || original[i]?.fare_type || preferred || searchFare(i),
       };
     });
   }
@@ -595,6 +599,12 @@ export async function renderSeats(ctx, sid) {
     );
     root.querySelector("#party-size")?.addEventListener("change", (e) => {
       state.target = Number(e.target.value);
+      if (searchFilters.fare_type === "mixed" && state.target <= Number(searchFilters.student_count)) {
+        searchFilters.fare_type = "student";
+        delete searchFilters.student_count;
+        params.set("fare_type", "student");
+        params.delete("student_count");
+      }
       while (state.selected.size > state.target)
         state.selected.delete([...state.selected].pop());
       saveSelectionUrl();
@@ -680,7 +690,7 @@ export async function renderSeats(ctx, sid) {
         const savedTickets = draft?.hold_id === state.hold.id ? draft.tickets : [];
         const previous = state.selected.size ? tickets() : savedTickets;
         const fares = previous?.length ? previous.map(ticket => ticket.fare_type) : savedFareMix();
-        if (fares.some(fare => fare !== searchFare)) next.set("fare_mix", fares.join(","));
+        if (fares.some((fare, i) => fare !== searchFare(i))) next.set("fare_mix", fares.join(","));
       }
       clearHoldDraft(state.hold.id);
       navigate("#/seats/" + sid + "?" + next);
@@ -863,7 +873,7 @@ export async function renderSeats(ctx, sid) {
       if (!state.source) {
         const previous = tickets();
         const mix = previous.map(ticket => ticket.fare_type);
-        if (mix.some(fare => fare !== searchFare)) params.set("fare_mix", mix.join(","));
+        if (new Set(mix).size > 1 || mix.some((fare, i) => fare !== searchFare(i))) params.set("fare_mix", mix.join(","));
         else params.delete("fare_mix");
         if (new Set(mix).size > 1) params.set("fare_seat_ids", previous.map(ticket => ticket.seat_id).join(","));
         else params.delete("fare_seat_ids");

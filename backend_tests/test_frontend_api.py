@@ -120,6 +120,28 @@ def test_reschedule_search_excludes_original_before_count_and_pagination(env):
     assert search(exclude_screening_id=early, start_from="15:00") == (1, [late])
 
 
+def test_mixed_fare_search_budget(env):
+    sid = env["ids"]["screenings"][0]
+    management.update_fares(actor(env, "manager1"), sid, {
+        "revision_no": 1, "fares": {"STANDARD": 10000, "STUDENT": 5000}
+    })
+    filters = dict(date="2026-10-23", screening_id=sid, party_size=3,
+                   fare_type="mixed", student_count=2)
+    public = client(env)
+    for scope, budget, expected in [
+        ("total", 20000, 1), ("total", 19999, 0),
+        ("per_ticket", 10000, 1), ("per_ticket", 9999, 0),
+    ]:
+        response = public.get("/api/screenings", query_string=dict(filters, budget_scope=scope, budget_minor=budget))
+        assert response.status_code == 200
+        result = response.json["data"]
+        assert result["total"] == expected
+        if expected:
+            assert result["items"][0]["group_price_minor"] == 20000
+    for count in (0, 3, 4):
+        assert public.get("/api/screenings", query_string=dict(filters, student_count=count)).status_code == 400
+
+
 def test_search_batches_inventory_but_keeps_seats_and_fares_per_screening(env):
     early, late = env["ids"]["screenings"][:2]
     seats = env["ids"]["seats"][str(env["ids"]["layouts"][0])]
