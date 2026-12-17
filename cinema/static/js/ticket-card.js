@@ -1,5 +1,5 @@
 import { venueName, venueAddress, auditoriumName } from "./venue-locale.js";
-import { esc, money, dateTime, timeOnly, screenName, notice } from "./ui.js";
+import { esc, icon, money, dateTime, timeOnly, screenName, notice } from "./ui.js";
 import { filmArtwork } from "./film-artwork.js";
 import { tx } from "./locale.js";
 import { filmTitle } from "./film-locale.js";
@@ -211,7 +211,13 @@ export async function renderTicketCanvas(data, holder) {
   return canvas;
 }
 
-function content(data, holder) {
+export function ticketCinemaLink(cinemaId, variant = "ghost") {
+  if (!cinemaId) return "";
+  const query = new URLSearchParams({ cinema_id: cinemaId, map: "1" });
+  return `<a class="button ${variant}" data-ticket-map href="#/cinemas?${esc(query)}">${icon("pin")} ${tx("Show cinema location", "显示影院位置")}</a>`;
+}
+
+function content(data, holder, cinemaId) {
   const state = stateFor(data);
   return `<div class="ticket-card-stage"><div class="ticket-card-art" data-ticket-art></div></div>
     <section class="ticket-card-info"><p class="eyebrow">${tx("YOUR DIGITAL TICKET", "电子影票")}</p><h2 id="ticket-card-title">${esc(state.heading)}</h2>
@@ -219,7 +225,7 @@ function content(data, holder) {
       <dl class="ticket-card-facts">
         <div><dt>${tx("Film", "影片")}</dt><dd>${esc(filmTitle(data.film_title))}</dd></div>
         <div><dt>${tx("When", "场次时间")}</dt><dd>${esc(dateTime(data.starts_at))} · ${tx("Beijing", "北京时间")}</dd></div>
-        <div><dt>${tx("Cinema", "影院")}</dt><dd>${esc(venueName(data.cinema_name))}<small>${esc(auditoriumName(data.screen_name))} · ${esc(screenName(data.screen_type))}</small></dd></div>
+        <div><dt>${tx("Cinema", "影院")}</dt><dd>${esc(venueName(data.cinema_name))}<small>${esc(auditoriumName(data.screen_name))} · ${esc(screenName(data.screen_type))}</small>${ticketCinemaLink(cinemaId, "link small")}</dd></div>
         <div><dt>${tx("Seats", "座位")}</dt><dd>${esc(seatText(data.seats))}</dd></div>
         <div><dt>${tx("Ticket holder", "购票人")}</dt><dd>${esc(accountName(data.holder_name, holder || data))}</dd></div>
       </dl>
@@ -241,7 +247,7 @@ function loadError(error) {
 }
 
 /** Shared lifecycle for the order dialog and the signed QR destination. */
-function mountTicket(host, api, endpoint, holder) {
+function mountTicket(host, api, endpoint, { holder, cinemaId, showMap = true }) {
   const controller = new AbortController();
   let alive = true, canvas, ticket, loading = false;
   async function load() {
@@ -253,7 +259,7 @@ function mountTicket(host, api, endpoint, holder) {
       const drawing = await renderTicketCanvas(data, holder);
       if (!alive) return;
       ticket = data; canvas = drawing;
-      host.innerHTML = content(data, holder);
+      host.innerHTML = content(data, holder, showMap ? data.cinema_id ?? cinemaId : null);
       host.querySelector("[data-ticket-art]").append(canvas);
     } catch (error) {
       if (!alive) return;
@@ -301,7 +307,9 @@ export function openTicketCard(api, bookingId, trigger, holder) {
   dialog.setAttribute("aria-label", tx("Movie ticket preview", "电子影票预览"));
   dialog.innerHTML = `<button type="button" class="ticket-card-close" aria-label="${tx("Close ticket preview", "关闭影票预览")}">×</button><div class="ticket-card-layout" data-ticket-host></div>`;
   document.body.append(dialog);
-  const dispose = mountTicket(dialog.querySelector("[data-ticket-host]"), api, `/bookings/${encodeURIComponent(bookingId)}/ticket`, holder);
+  const dispose = mountTicket(dialog.querySelector("[data-ticket-host]"), api, `/bookings/${encodeURIComponent(bookingId)}/ticket`, {
+    holder, cinemaId: trigger?.dataset.cinemaId,
+  });
   let closed = false;
   const close = () => {
     if (closed) return;
@@ -320,5 +328,7 @@ export function renderTicketPage(ctx, token) {
   const customer = ctx.user.role === "CUSTOMER";
   const returnLabel = customer ? tx("My tickets", "我的影票") : tx("Cinema workspace", "影院工作台");
   ctx.root.innerHTML = `<div class="ticket-card-page"><a class="button ghost" href="${customer ? "#/account" : "#/operations"}">← ${returnLabel}</a><div class="ticket-card-layout" data-ticket-host></div></div>`;
-  return mountTicket(ctx.root.querySelector("[data-ticket-host]"), ctx.api, `/tickets/${encodeURIComponent(token)}`, customer ? ctx.user : undefined);
+  return mountTicket(ctx.root.querySelector("[data-ticket-host]"), ctx.api, `/tickets/${encodeURIComponent(token)}`, {
+    holder: customer ? ctx.user : undefined, showMap: customer,
+  });
 }

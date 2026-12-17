@@ -10,6 +10,8 @@ const words = {
     kicker: "FALCONS · BEIJING", city: "Beijing", coverLabel: "BEIJING · CINEMA",
     title: "A big screen, near you.", intro: "Explore our Beijing cinemas and find your next showtime.",
     map: "Show map", locate: "Use my location", clear: "Clear location", district: "District", all: "All Beijing",
+    directions: "Directions from my location", center: "Center on cinema",
+    unavailableCinema: "This cinema is no longer listed. Check your ticket for the address.",
     nearest: "Sort by distance", privacy: "Location is optional. When you choose to locate, your browser asks permission and AMap converts the position. It stays in this page's memory and is not sent to the AI assistant.",
     idle: "Load AMap to explore the city, or browse cinemas below.", loading: "Loading AMap…", ready: "Map ready. Use my location to compare distances.", locating: "Requesting location…",
     located: "Location found", accuracy: "Reported accuracy", unknownCity: "City could not be verified.",
@@ -30,6 +32,8 @@ const words = {
     kicker: "FALCONS · 北京", city: "北京", coverLabel: "北京 · 影院",
     title: "找到附近的好影院", intro: "浏览北京影院，查看地址与可售场次。",
     map: "显示地图", locate: "定位我的位置", clear: "清除位置", district: "行政区", all: "北京全市",
+    directions: "从我的位置出发", center: "定位到影院",
+    unavailableCinema: "影院已下线，请在影票上查看地址。",
     nearest: "按距离排序", privacy: "定位为可选功能。点击定位后，浏览器会请求授权，高德会进行坐标转换。位置仅保留在当前页面内存，不发送给 AI 助手。",
     idle: "打开高德地图浏览城市，或直接查看下方影院。", loading: "正在加载高德地图…", ready: "地图已加载，可点击定位比较距离。", locating: "正在请求定位…",
     located: "定位成功", accuracy: "设备报告精度", unknownCity: "暂时无法确认所在城市。",
@@ -107,12 +111,12 @@ export async function renderCinemaMap(ctx) {
   const { root, api, bootstrap } = ctx;
   const districts = bootstrap.districts;
   const saved = history.state?.cinemaList;
+  const targetId = ctx.params.get("map") === "1" ? ctx.params.get("cinema_id") : null;
   let district = districts.some(d => d.id === saved?.district) ? saved.district : "";
   let config;
   try { config = await api.request("/maps/config"); } catch { config = { enabled: false }; }
   let language = getLanguage(), nearest = false, position = null, address = null, accuracy = null;
-  let activeCinemaId = null, routeInfo = null;
-  let locate;
+  let activeCinema = null, routeInfo = null;
   let map, disposed = false, running = false, expireTimer, requestVersion = 0;
   let mapAvailable = config.enabled;
   const routesDisabled = () => running || !mapAvailable;
@@ -122,12 +126,23 @@ export async function renderCinemaMap(ctx) {
   const el = (name) => root.querySelector(`[data-map="${name}"]`);
   const locatedText = () => {
     const city = address?.city?.length ? address.city : address?.province;
-    const region = [city, address?.district].filter((s) => typeof s === "string").join(" · ");
+    const district = districtLabel({ name: address?.district, admin_code: address?.adcode });
+    const region = [city === "北京市" ? t("city") : city, district]
+      .filter((s) => typeof s === "string" && (language === "zh" || !/\p{Script=Han}/u.test(s))).join(" · ");
     const outside = address?.adcode && !String(address.adcode).startsWith("11");
     return `${t("located")}${region ? " · " + region : " · " + t("unknownCity")}${accuracy != null ? ` · ${t("accuracy")} ±${Math.round(accuracy)} m` : ""}${outside ? " · " + t("outside") : ""}`;
   };
   function message() {
-    el("status").textContent = status === "located" ? locatedText() : t(status);
+    const destination = el("destination");
+    destination.hidden = !activeCinema;
+    if (activeCinema) {
+      destination.querySelector("strong").textContent = venueName(activeCinema.name);
+      destination.querySelector("span").textContent = venueAddress(activeCinema.name, activeCinema.address);
+    }
+    el("load").textContent = activeCinema?.position ? t("center") : t("map");
+    el("locate").querySelector("span").textContent = activeCinema?.position ? t("directions") : t("locate");
+    el("status").hidden = status === "focused";
+    el("status").textContent = status === "focused" ? "" : status === "located" ? locatedText() : t(status);
     el("locate").disabled = running || !config.enabled;
     el("load").disabled = running || !config.enabled;
     root.querySelectorAll("[data-route]").forEach((button) => {
@@ -143,12 +158,14 @@ export async function renderCinemaMap(ctx) {
     ++requestVersion;
     clearTimeout(expireTimer);
     map?.clearRoute();
-    activeCinemaId = routeInfo = null;
+    routeInfo = null;
     position = address = accuracy = null;
     nearest = false;
+    if (activeCinema?.position && nextStatus === "ready") nextStatus = "focused";
     status = map ? nextStatus : config.enabled ? "idle" : "not_configured";
     message(); draw();
-    if (map) map.focus([116.397428, 39.90923], 10);
+    if (activeCinema?.position) map?.focus(activeCinema.position, 16);
+    else map?.focus([116.397428, 39.90923], 10);
   }
   function routeSummary(cinema) {
     if (!routeInfo || String(routeInfo.id) !== String(cinema.id)) return "";
@@ -156,7 +173,7 @@ export async function renderCinemaMap(ctx) {
       const found = routeInfo.routes.find((route) => route.mode === mode);
       const distance = Number(found?.distance), time = Number(found?.time);
       const detail = found && Number.isFinite(distance)
-        ? `${(distance / 1000).toFixed(1)} km${Number.isFinite(time) ? ` · ${Math.ceil(time / 60)} ${language === "zh" ? "分钟" : "min"}` : ""}`
+        ? `${(distance / 1000).toFixed(1)} ${tx("km", "公里")}${Number.isFinite(time) ? ` · ${Math.ceil(time / 60)} ${tx("min", "分钟")}` : ""}`
         : t("route_short_unavailable");
       return `<p class="cinema-route-line"><i class="route-swatch route-${mode}"></i><span>${label} · ${detail}</span></p>`;
     };
@@ -191,46 +208,51 @@ export async function renderCinemaMap(ctx) {
     const missing = values.filter((c) => !c.position).length;
     el("count").textContent = `${values.length} ${t("count")}`;
     el("missing").textContent = missing ? `${missing} ${t("missing")}` : "";
-    el("list").innerHTML = values.map((c) => `<article class="cinema-card${String(activeCinemaId) === String(c.id) ? " is-selected" : ""}" data-cinema="${esc(c.id)}">${cinemaCover(c)}<div class="cinema-card-body"><p class="eyebrow">${esc(venueBrand(c.brand))}</p><h2>${esc(venueName(c.name))}</h2>${cinemaAddress(c)}<p class="cinema-distance">${c.distance != null ? `${t("distance")} · ${(c.distance / 1000).toFixed(1)} km` : c.position ? "" : t("unlocated")}</p>${routeSummary(c)}<div class="map-card-actions"><a class="button ghost wide" data-showtimes href="#/discover?${new URLSearchParams({ cinema_id: c.id, district_id: c.district_id })}">${t("showtimes")} ${icon("arrow")}</a>${c.position ? `<button type="button" class="button secondary wide" data-pin="${esc(c.id)}">${t("onMap")}</button><button type="button" class="button wide" data-route="${esc(c.id)}">${t("routes")}</button>` : ""}</div></div></article>`).join("") || empty(t("nomatch"));
+    el("list").innerHTML = values.map((c) => `<article class="cinema-card${activeCinema?.id === c.id ? " is-selected" : ""}" data-cinema="${esc(c.id)}">${cinemaCover(c)}<div class="cinema-card-body"><p class="eyebrow">${esc(venueBrand(c.brand))}</p><h2>${esc(venueName(c.name))}</h2>${cinemaAddress(c)}<p class="cinema-distance">${c.distance != null ? `${t("distance")} · ${(c.distance / 1000).toFixed(1)} km` : c.position ? "" : t("unlocated")}</p>${routeSummary(c)}<div class="map-card-actions"><a class="button ghost wide" data-showtimes href="#/discover?${new URLSearchParams({ cinema_id: c.id, district_id: c.district_id })}">${t("showtimes")} ${icon("arrow")}</a>${c.position ? `<button type="button" class="button secondary wide" data-pin="${esc(c.id)}">${t("onMap")}</button><button type="button" class="button wide" data-route="${esc(c.id)}">${t("routes")}</button>` : ""}</div></div></article>`).join("") || empty(t("nomatch"));
     el("list").querySelectorAll("[data-pin]").forEach((button) => {
-      button.onclick = () => run(async () => {
-        await ensureMap();
-        const cinema = values.find((c) => String(c.id) === button.dataset.pin);
-        if (!disposed && cinema?.position) { map.focus(cinema.position, 15); el("canvas").scrollIntoView({ block: "center", behavior: "smooth" }); }
-      });
+      button.onclick = () => run(() => showCinema(values.find((c) => String(c.id) === button.dataset.pin)));
     });
     el("list").querySelectorAll("[data-route]").forEach((button) => {
       button.disabled = routesDisabled();
-      button.onclick = () => run(async () => {
-        const cinema = values.find((c) => String(c.id) === button.dataset.route);
-        if (!cinema?.position) return;
-        if (!position) await locate();
-        if (disposed || !position) return;
-        await ensureMap();
-        if (disposed || !position) return;
-        activeCinemaId = cinema.id;
-        routeInfo = null;
-        status = "routing";
-        message();
-        el("canvas").scrollIntoView({block:"center", behavior:"smooth"});
-        try {
-          const details = await map.route(position, cinema.position, ["walking", "driving"]);
-          if (disposed) return;
-          const routes = Array.isArray(details?.routes) ? details.routes : [];
-          const errors = Array.isArray(details?.errors) ? details.errors : [];
-          if (!routes.length) throw new Error(errors[0]?.code || "route_failed");
-          routeInfo = { id: cinema.id, routes, errors };
-          status = errors.length ? "routed_partial" : "routed";
-        } catch (error) {
-          activeCinemaId = routeInfo = null;
-          if (!disposed) draw();
-          throw error;
-        }
-        if (!disposed) draw();
-      });
+      button.onclick = () => run(() => directions(values.find((c) => String(c.id) === button.dataset.route)));
     });
     if (!map) return;
     map.render(values.filter((c) => c.position).map((c) => ({ id:c.id, name:venueName(c.name), position:c.position })), position);
+  }
+  async function showCinema(cinema) {
+    activeCinema = cinema;
+    routeInfo = null;
+    map?.clearRoute();
+    status = !cinema ? "unavailableCinema" : !cinema.position ? "unlocated" : "loading";
+    draw();
+    message();
+    const panel = el("panel");
+    if (cinema?.position && config.enabled) panel.focus({ preventScroll: true });
+    panel.scrollIntoView({ block: "start" });
+    if (!cinema?.position) return;
+    await ensureMap();
+    if (disposed) return;
+    map.focus(cinema.position, 16);
+    status = "focused";
+  }
+  async function directions(cinema) {
+    if (!cinema?.position) return;
+    activeCinema = cinema;
+    routeInfo = null;
+    if (!position) await locate();
+    if (disposed || !position) return;
+    const version = requestVersion;
+    status = "routing";
+    draw();
+    message();
+    el("panel").scrollIntoView({block:"start", behavior:"smooth"});
+    const details = await map.route(position, cinema.position, ["walking", "driving"]);
+    if (disposed || version !== requestVersion) return;
+    const { routes = [], errors = [] } = details;
+    if (!routes.length) throw new Error(errors[0]?.code || "route_failed");
+    routeInfo = { id: cinema.id, routes, errors };
+    status = errors.length ? "routed_partial" : "routed";
+    draw();
   }
   async function ensureMap() {
     if (map) { await map.ready; return; }
@@ -248,6 +270,7 @@ export async function renderCinemaMap(ctx) {
     catch (error) {
       mapAvailable = false;
       frame.destroy();
+      el("canvas").hidden = true;
       if (map === frame) map = null;
       throw error;
     }
@@ -260,15 +283,18 @@ export async function renderCinemaMap(ctx) {
     if (running || disposed) return;
     running = true; message();
     try { await task(); }
-    catch (error) { if (!disposed) status = words.en[error.message] ? error.message : "load_failed"; }
+    catch (error) {
+      if (!disposed && error.message !== "route_cancelled") status = words.en[error.message] ? error.message : "load_failed";
+    }
     finally { running = false; if (!disposed) message(); }
   }
   function mount() {
     root.innerHTML = `<div class="page-heading"><div><p class="eyebrow" data-map-copy="kicker"></p><h1 data-map-copy="title"></h1><p class="muted" data-map-copy="intro"></p></div></div>
-      <section class="cinema-map-panel">
+      <section class="cinema-map-panel" data-map="panel" tabindex="-1">
+        <div class="map-destination" data-map="destination" hidden><strong></strong><span class="muted"></span></div>
         <div class="map-controls">
-          <button type="button" class="button secondary" data-map="load" data-map-copy="map"></button>
-          <button type="button" class="button" data-map="locate">${icon("pin")} <span data-map-copy="locate"></span></button>
+          <button type="button" class="button secondary" data-map="load"></button>
+          <button type="button" class="button" data-map="locate">${icon("pin")} <span></span></button>
           <button type="button" class="button ghost" data-map="clear" data-map-copy="clear" hidden></button>
         </div>
         <p class="fine-print" data-map-copy="privacy"></p>
@@ -286,28 +312,34 @@ export async function renderCinemaMap(ctx) {
       </div>
       <p class="fine-print" data-map="missing"></p>
       <div class="cinema-grid" data-map="list"></div>`;
-    el("load").onclick = () => run(async () => { status = "loading"; message(); await ensureMap(); status = position ? "located" : readyStatus(); });
-    el("locate").onclick = () => run(locate);
-    locate = async function () {
-      const version = ++requestVersion;
-      // Clear stale position before a fresh request; never show an old distance as new.
-      map?.clearRoute();
-      activeCinemaId = routeInfo = null;
-      clearTimeout(expireTimer); position = address = accuracy = null; nearest = false;
-      status = "locating"; message(); draw();
-      const result = await locateDevice();
-      if (disposed || version !== requestVersion) return;
-      await ensureMap();
-      if (disposed || version !== requestVersion) return;
-      status = "locating"; message();
-      const converted = await map.convert(result.coords);
-      const next = converted.position, region = converted.address;
-      if (disposed || version !== requestVersion) return;
-      position = next; address = region; accuracy = result.coords.accuracy; nearest = true;
-      status = "located"; draw(); map.focus(position, 13);
-      expireTimer = setTimeout(() => { if (!disposed) clearLocation("expired"); }, 10 * 60 * 1000);
-    };
+    el("load").onclick = () => run(async () => {
+      if (activeCinema?.position) return showCinema(activeCinema);
+      status = "loading"; message(); await ensureMap(); status = position ? "located" : readyStatus();
+    });
+    el("locate").onclick = () => run(() => activeCinema?.position ? directions(activeCinema) : locate());
     el("clear").onclick = () => clearLocation();
+    bindList();
+  }
+  async function locate() {
+    const version = ++requestVersion;
+    // Clear stale position before a fresh request; never show an old distance as new.
+    map?.clearRoute();
+    routeInfo = null;
+    clearTimeout(expireTimer); position = address = accuracy = null; nearest = false;
+    status = "locating"; message(); draw();
+    const result = await locateDevice();
+    if (disposed || version !== requestVersion) return;
+    await ensureMap();
+    if (disposed || version !== requestVersion) return;
+    status = "locating"; message();
+    const converted = await map.convert(result.coords);
+    if (disposed || version !== requestVersion) return;
+    position = converted.position; address = converted.address; accuracy = result.coords.accuracy; nearest = true;
+    status = "located"; draw();
+    if (!activeCinema?.position) map.focus(position, 13);
+    expireTimer = setTimeout(() => { if (!disposed) clearLocation("expired"); }, 10 * 60 * 1000);
+  }
+  function bindList() {
     el("list").addEventListener("click", async (event) => {
       const button = event.target.closest("[data-copy-address]");
       if (!button) return;
@@ -350,7 +382,10 @@ export async function renderCinemaMap(ctx) {
   ctx.updateLanguage = updateLanguage;
   mount();
   updateLanguage();
-  if (saved?.cinemaId && root.isConnected) {
+  if (targetId && !saved && root.isConnected) {
+    const cinema = orderedCinemas(bootstrap.cinemas, null).find((c) => String(c.id) === targetId);
+    void run(() => showCinema(cinema));
+  } else if (saved?.cinemaId && root.isConnected) {
     const link = root.querySelector(`[data-cinema="${CSS.escape(saved.cinemaId)}"] a[data-showtimes]`);
     if (link) {
       link.focus({ preventScroll: true });

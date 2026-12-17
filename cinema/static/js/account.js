@@ -1,6 +1,6 @@
 import { venueName, auditoriumName } from "./venue-locale.js";
 import { esc, money, dateTime, empty, notice, screenName } from "./ui.js";
-import { openTicketCard } from "./ticket-card.js";
+import { openTicketCard, ticketCinemaLink } from "./ticket-card.js";
 import { tx } from "./locale.js";
 import { accountName } from "./account-locale.js";
 import { filmTitle } from "./film-locale.js";
@@ -246,7 +246,8 @@ export async function renderAccount(ctx) {
       </div>
       <div class="toolbar"><span class="muted">${tx("Booking", "订单")} · ${esc(shortId(b.id))}${Number(b.change_no) ? tx(` · ${Number(b.change_no)} ${Number(b.change_no) === 1 ? "change" : "changes"}`, ` · 已改签 ${Number(b.change_no)} 次`) : ""}</span>
         <div class="account-refund-actions"><div class="actions">
-          <button type="button" class="button" data-action="view-ticket" data-id="${esc(b.id)}">${tx("View ticket", "查看电子票")}</button>
+          <button type="button" class="button" data-action="view-ticket" data-id="${esc(b.id)}" data-cinema-id="${esc(b.cinema_id)}">${tx("View ticket", "查看电子票")}</button>
+          ${ticketCinemaLink(b.cinema_id)}
           ${reason ? "" : `<a class="button secondary" data-reschedule href="#/discover?source_booking_id=${encodeURIComponent(b.id)}">${tx("Reschedule party", "整单改签")}</a>`}
           <button type="button" class="button secondary" data-action="refund-booking" data-id="${esc(b.id)}" data-booking-status="${esc(b.status)}" data-starts-at="${esc(b.starts_at || "")}" data-ends-at="${esc(b.ends_at || "")}" aria-describedby="refund-reason-${esc(b.id)}" ${reason ? "disabled" : ""}>${tx("Refund tickets", "退票")}</button>
         </div><p id="refund-reason-${esc(b.id)}" class="muted account-refund-reason" data-refund-reason aria-live="polite" ${reason ? "" : "hidden"}>${esc(reason)}</p></div>

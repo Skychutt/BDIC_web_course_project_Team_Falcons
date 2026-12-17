@@ -279,7 +279,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   #main .featured-carousel h1 {color:CanvasText;-webkit-text-fill-color:currentColor;}
 }
 /* AMap and cinema finder */
-.cinema-map-panel { padding:24px; background:#fff; border:1px solid #e8e8ec; border-radius:18px; margin-bottom:28px; }
+.cinema-map-panel { padding:24px; background:#fff; border:1px solid #e8e8ec; border-radius:18px; margin-bottom:28px; scroll-margin-top:16px; }
+.map-destination { display:grid; gap:4px; margin-bottom:18px; overflow-wrap:anywhere; }
+.map-destination strong { font-size:20px; }
+.map-destination span { font-size:14px; }
 .map-controls { display:flex; flex-wrap:wrap; gap:12px; }
 .map-status { margin:16px 0 0; color:#53576a; font-size:14px; line-height:1.7; }
 .cinema-map-canvas { height:390px; margin-top:20px; border-radius:12px; overflow:hidden; background:#f3f5f7; }
@@ -302,7 +305,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:600px) {
   .cinema-map-panel { padding:16px; }
   .cinema-map-canvas { height:300px; }
-  .map-controls .button { flex:1 1 40%; }
+  .map-controls .button { flex:1 1 40%; white-space:normal; }
   .map-list-toolbar { gap:12px; }
 }
 

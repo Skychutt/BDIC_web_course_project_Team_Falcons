@@ -21,6 +21,7 @@ def test_ticket_data_permissions_signature_and_read_only(env):
     bid = purchase["booking_id"]
     path = f"/api/bookings/{bid}/ticket"
     with db().connect() as c:
+        cinema_id = str(get(c, "bookings", bid)["cinema_id"])
         before = {table: one(c, f"SELECT COUNT(*) n FROM {table}")["n"]
                   for table in ("bookings", "tickets", "seat_allocations", "wallet_entries")}
     card = issue(env, bid)
@@ -38,7 +39,9 @@ def test_ticket_data_permissions_signature_and_read_only(env):
         assert client(env, "customer2").get(url).status_code == 403
         assert client(env, "manager2").get(url).status_code == 403
         assert client(env, "manager1").get(url).status_code == 200
-        assert client(env, "customer").get(url).json["data"]["booking_id"] == str(bid)
+        data = client(env, "customer").get(url).json["data"]
+        assert data["booking_id"] == str(bid)
+        assert data["cinema_id"] == cinema_id
     # Changing the payload without signing, or supplying garbage, never resolves an order.
     token = lookup.rsplit("/", 1)[1]
     tampered = ("a" if token[0] != "a" else "b") + token[1:]

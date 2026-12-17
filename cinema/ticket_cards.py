@@ -51,7 +51,7 @@ def ticket_card(c, bid, actor, base_url):
     # Standard QR (not Micro QR) for compatibility with phone cameras.
     qr = segno.make(base_url.rstrip("/") + path, error="m", micro=False)
     return {
-        "booking_id": bid, "film_id": booking["film_id"], **details,
+        "booking_id": bid, "film_id": booking["film_id"], "cinema_id": booking["cinema_id"], **details,
         "status": state, "checked_at": at,
         "net_ticket_minor": booking["net_ticket_minor"],
         "seats": [{"ticket_id": t["id"], "row_no": t["row_no"], "seat_no": t["seat_no"],
