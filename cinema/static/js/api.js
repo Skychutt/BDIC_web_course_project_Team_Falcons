@@ -146,6 +146,7 @@ const validationMessages = {
   "Search text must be at most 100 characters": "搜索内容最多允许 100 个字符。",
   "Film title search needs at least two characters": "搜索片名时请至少输入两个字符。",
   "Invalid email": "请输入有效的邮箱地址。",
+  "Password must contain 3..128 characters": "演示账号密码长度须为 3 至 128 个字符。",
   "Password must contain 10..128 characters": "密码长度须为 10 至 128 个字符。",
   "Use a Beijing district code": "请输入有效的北京行政区划代码。",
   "Supply both coordinates in GCJ02": "请同时填写 GCJ-02 经纬度。",

@@ -20,6 +20,7 @@ def create_app(config=None):
     app.config.from_mapping(
         SECRET_KEY=os.getenv("SECRET_KEY"),
         DATABASE_URL=os.getenv("DATABASE_URL"),
+        LOCAL_DEMO_LOGIN=os.getenv("LOCAL_DEMO_LOGIN") == "1",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "false").lower() == "true",

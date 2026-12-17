@@ -1,18 +1,35 @@
 import hashlib
 import hmac
-from flask import current_app
+from flask import current_app, request
 from werkzeug.security import check_password_hash, generate_password_hash
 from .core import *
 from . import registration
 
 
-def credentials(data):
-    email = registration.normalized_email(data.get("email"))
+DEMO_LOGINS = {
+    "1": "customer@cinema.test",
+    "2": "customer2@cinema.test",
+    "admin": "admin@cinema.test",
+}
+
+
+def local_demo_login():
+    return current_app.config["LOCAL_DEMO_LOGIN"] and request.remote_addr in {"127.0.0.1", "::1"}
+
+
+def credentials(data, *, login=False):
+    email = data.get("email")
+    demo = login and local_demo_login()
+    if demo:
+        identifier = string(email, "email", 254).casefold()
+        email = DEMO_LOGINS.get(identifier, identifier)
+    email = registration.normalized_email(email)
+    minimum = 3 if demo and email in DEMO_LOGINS.values() else 10
     password = data.get("password")
     require(
-        isinstance(password, str) and 10 <= len(password) <= 128,
+        isinstance(password, str) and minimum <= len(password) <= 128,
         "VALIDATION",
-        "Password must contain 10..128 characters",
+        f"Password must contain {minimum}..128 characters",
     )
     return email, password
 
@@ -96,7 +113,7 @@ def register(data, key):
 
 
 def login(data):
-    email, password = credentials(data)
+    email, password = credentials(data, login=True)
     with db().connect() as c:
         user = one(c, "SELECT * FROM users WHERE email_normalized=:e", e=email)
     # Match the expensive hash path even for unknown emails.

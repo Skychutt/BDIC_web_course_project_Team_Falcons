@@ -75,6 +75,7 @@ def bootstrap():
             at=at, end=end,
         )
         return output({
+            "local_demo_login": auth.local_demo_login(),
             "districts": [] if staff_branch is not None else rows(c, "SELECT id,admin_code,name FROM districts ORDER BY admin_code"),
             "genres": rows(c, "SELECT id,name FROM genres ORDER BY name"),
             "cinemas": cinemas,
