@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoutePlanner} from '../../cinema/static/js/map-route.js';
+import {routeInstruction} from '../../cinema/static/js/map-directions.js';
 globalThis.document={createElement:()=>({append(){},textContent:''})};
 function fixture(result,status='complete',byMode) {
  const added=[], removed=[];let fit=0;
@@ -64,4 +65,32 @@ test('provider permission failure stays an error',async()=>{
 });
 test('route connection failure is distinct from denied permission',async()=>{
  const f=fixture({info:'MAP_CONNECTION'},'error');await assert.rejects(f.planner.search([116,39],[117,40]),/route_connection/);assert.equal(f.added.length,0);
+});
+
+test("walking instructions from AMap retain roads, bearings, distances and turns", () => {
+  const steps = [
+    ["沿奥林匹克路向西北步行159米向右前方行走", "Walk northwest along Olympic Road for 159 m, then bear right."],
+    ["沿奥林匹克路向北步行198米右转", "Walk north along Olympic Road for 198 m, then turn right."],
+    ["沿北土城路向西北步行171米左转", "Walk northwest along Beitucheng Road for 171 m, then turn left."],
+    ["沿西大望路辅路向北步行1537米向右前方行走", "Walk north along Xidawang Service Road for 1537 m, then bear right."],
+  ];
+  for (const [instruction, expected] of steps) {
+    assert.equal(routeInstruction({ instruction }, "walking", "en"), expected);
+    assert.equal(routeInstruction({ instruction }, "walking", "zh"), instruction);
+  }
+});
+
+test("driving directions handle structured fields, route text and missing details", () => {
+  const driving = step => routeInstruction(step, "driving", "en");
+  assert.equal(driving({ road: "建国路", orientation: "正东", distance: 200, action: "左转" }),
+    "Drive east along Jianguo Road for 200 m, then turn left.");
+  assert.equal(driving({ instruction: "沿建国门外大街途径建国路向东行驶1.3千米向右前方行驶进入辅路" }),
+    "Drive east along Jianguomenwai Street for 1.3 km, then bear right onto the service road.");
+  assert.equal(driving({ instruction: "沿建国路出口途径建国路向东行驶333米左转调头" }),
+    "Drive east along Jianguo Road Exit for 333 m, then make a U-turn.");
+  assert.equal(driving({ road: [], distance: 47, assistant_action: "到达目的地" }),
+    "Drive for 47 m, then arrive at the destination.");
+  assert.equal(driving({ instruction: "Turn left onto Main Street." }), "Turn left onto Main Street.");
+  assert.equal(driving({ instruction: "暂无详情" }), "Follow the highlighted route.");
+  assert.equal(routeInstruction({}, "walking", "zh"), "继续前行");
 });

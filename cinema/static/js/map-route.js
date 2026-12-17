@@ -1,7 +1,9 @@
+import { routeInstruction } from "./map-directions.js";
+
 // Render actual provider road geometry; never substitute a straight-line route.
 const MODES = {
-  walking: { label: "步行 / Walking", color: "#e26a00", zIndex: 72 },
-  driving: { label: "驾车 / Driving", color: "#2168d9", zIndex: 70 },
+  walking: { en: "Walking", zh: "步行", color: "#e26a00", zIndex: 72 },
+  driving: { en: "Driving", zh: "驾车", color: "#2168d9", zIndex: 70 },
 };
 const ERROR_RANK = ["route_connection", "route_timeout", "route_permission", "route_cancelled", "route_no_data", "route_failed"];
 
@@ -51,8 +53,9 @@ function bestError(errors) {
   })[0]?.code || "route_failed";
 }
 
-export function createRoutePlanner(AMap, map, panel) {
+export function createRoutePlanner(AMap, map, panel, language = "en") {
   let version = 0, overlays = [], services = [], aborters = [], cancel;
+  let displayed = null;
   function clear() {
     ++version;
     const abortSearch = cancel;
@@ -64,6 +67,7 @@ export function createRoutePlanner(AMap, map, panel) {
     services = [];
     if (overlays.length) map.remove(overlays);
     overlays = [];
+    displayed = null;
     panel.replaceChildren();
     panel.hidden = true;
   }
@@ -111,23 +115,40 @@ export function createRoutePlanner(AMap, map, panel) {
       showDir: true,
       zIndex: MODES[item.mode].zIndex,
     })));
-    overlays.push(
-      new AMap.Marker({ position: origin, title: "起点 / Start", zIndex: 80 }),
-      new AMap.Marker({ position: destination, title: "影院 / Cinema", zIndex: 80 }),
-    );
+    const start = new AMap.Marker({ position: origin, title: language === "zh" ? "起点" : "Start", zIndex: 80,
+      content: '<span class="route-start"></span>', anchor: "center" });
+    const end = new AMap.Marker({ position: destination, title: language === "zh" ? "影院" : "Cinema", zIndex: 80,
+      icon: "/static/assets/cinema-pin.svg", anchor: "bottom-center", clickable: false });
+    displayed = { start, end, planned };
+    overlays.push(start, end);
     map.add(overlays);
-    map.setFitView(overlays, false, [50, 50, 50, 50]);
-    panel.replaceChildren(...planned.map((item) => {
+    renderDirections();
+    panel.scrollTop = 0;
+    // Leave space for the directions so they don't cover the destination pin.
+    const narrow = panel.offsetWidth > panel.parentElement?.clientWidth / 2;
+    const padding = narrow ? [panel.offsetHeight + 40, 30, 30, 30] : [50, 50, 50, (panel.offsetWidth || 0) + 50];
+    map.setFitView(overlays, false, padding);
+  }
+  function setLanguage(next) {
+    if (next === language) return;
+    language = next === "zh" ? "zh" : "en";
+    if (!displayed) return;
+    displayed.start.setTitle?.(language === "zh" ? "起点" : "Start");
+    displayed.end.setTitle?.(language === "zh" ? "影院" : "Cinema");
+    renderDirections();
+  }
+  function renderDirections() {
+    panel.replaceChildren(...displayed.planned.map((item) => {
       const distance = Number(item.route.distance), time = Number(item.route.time);
       const heading = document.createElement("strong");
       heading.className = "route-label route-" + item.mode;
-      heading.textContent = MODES[item.mode].label
-        + (Number.isFinite(distance) ? ` · ${(distance / 1000).toFixed(1)} km` : "")
-        + (Number.isFinite(time) ? ` · ${Math.ceil(time / 60)} min` : "");
+      heading.textContent = MODES[item.mode][language]
+        + (Number.isFinite(distance) ? ` · ${(distance / 1000).toFixed(1)} ${language === "zh" ? "公里" : "km"}` : "")
+        + (Number.isFinite(time) ? ` · ${Math.ceil(time / 60)} ${language === "zh" ? "分钟" : "min"}` : "");
       const list = document.createElement("ol");
       for (const step of item.route.steps || []) {
         const entry = document.createElement("li");
-        entry.textContent = step.instruction || "继续前行 / Continue";
+        entry.textContent = routeInstruction(step, item.mode, language);
         list.append(entry);
       }
       const block = document.createElement("section");
@@ -181,5 +202,5 @@ export function createRoutePlanner(AMap, map, panel) {
       return { distance: route.distance, time: route.time };
     });
   }
-  return { search, searchModes, clear };
+  return { search, searchModes, clear, setLanguage };
 }

@@ -2,9 +2,13 @@ import { getLanguage } from "./locale.js";
 import { createRoutePlanner } from "./map-route.js";
 import { loadAMap, toMapPosition, addressFor } from "./amap-sdk.js";
 let map, AMap, markers = [], ready = false, planner, routeVersion = 0, markerKey = "", userMarker;
+let frameLanguage = getLanguage();
 const send = (data) => parent.postMessage({ channel: "falcons-map", ...data }, location.origin);
-function localizeFrame(language = getLanguage()) {
+function localizeFrame(language = frameLanguage) {
   const tx = (en, zh) => language === "zh" ? zh : en;
+  if (frameLanguage !== language) map?.setLang?.(tx("en", "zh_cn"));
+  frameLanguage = language;
+  planner?.setLanguage(language);
   document.documentElement.lang = tx("en", "zh-CN");
   document.title = tx("Cinema map · AMap", "影院地图 · 高德地图");
   document.getElementById("map").setAttribute("aria-label", tx("AMap", "高德地图"));
@@ -31,7 +35,8 @@ window.addEventListener("message", async (event) => {
       const details = await planner.searchModes(msg.origin, msg.destination, requested.length ? requested : ["walking"]);
       if (version === routeVersion) send({type:"routed", id:msg.id, ...details});
     } catch (error) {
-      if (version === routeVersion) send({type:"route-error", id:msg.id, code:error.message});
+      // Let the parent release the pending request immediately on Clear location.
+      send({type:"route-error", id:msg.id, code:version === routeVersion ? error.message : "route_cancelled"});
     }
   } else if (msg.type === "render") {
     localizeFrame(msg.language);
@@ -80,8 +85,9 @@ try {
     send({type:"config-request"});
   });
   AMap = await loadAMap(config);
-  map = new AMap.Map("map", { viewMode: "2D", zoom: 10, center: [116.397428, 39.90923] });
-  planner = createRoutePlanner(AMap, map, document.getElementById("route-panel"));
+  map = new AMap.Map("map", { viewMode: "2D", zoom: 10, center: [116.397428, 39.90923],
+    lang: frameLanguage === "zh" ? "zh_cn" : "en" });
+  planner = createRoutePlanner(AMap, map, document.getElementById("route-panel"), frameLanguage);
   const markReady = () => { if (!ready) { ready = true; send({ type: "ready" }); } };
   map.on("complete", markReady);
   // Tile loading can stall. Route geometry can still be drawn on the existing map.
