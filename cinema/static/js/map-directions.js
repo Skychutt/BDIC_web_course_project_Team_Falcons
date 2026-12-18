@@ -71,7 +71,7 @@ function maneuver(step, tail) {
 }
 
 // Prefer AMap's structured fields. Some walking steps only have an instruction,
-// e.g. 沿奥林匹克路向西北步行159米向右前方行走.
+// e.g. "Walk northwest along Olympic Road for 159 m, then bear right."
 export function routeInstruction(step, mode, language) {
   const instruction = text(step.instruction);
   if (language === "zh") return instruction || text(step.action) || "继续前行";

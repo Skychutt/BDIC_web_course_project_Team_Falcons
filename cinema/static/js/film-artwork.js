@@ -1,5 +1,5 @@
 // Supplied posters, served locally. The database remains the source of film facts.
-// 维护站内已有影片和本地海报资源之间的对应关系。
+// Map films in the catalogue to local poster files.
 const artwork = Object.freeze({
   'Resident Evil (2026)': 'resident-evil-2026.png',
   'Tenzing': 'tenzing.png',
@@ -13,10 +13,10 @@ const artwork = Object.freeze({
   "Harry Potter and the Philosopher's Stone": "harry-potter.jpg",
 });
 
-// 由影片资料查找已配置的海报，页面层负责处理找不到海报的情况。
+// Look up the poster for this film and let the page handle missing artwork.
 export function filmArtwork(film) {
-  // 只查询映射表自身的键，避免把对象原型上的同名属性识别为海报文件。
+  // Check only the map's own keys so inherited properties cannot be mistaken for poster filenames.
   const filename = Object.hasOwn(artwork, film.title) ? artwork[film.title] : null;
-  // 有映射才构造本地资源路径，缺少海报时返回空值，交给页面显示替代样式。
+  // Build the local path for known posters or return null so the page can show a fallback.
   return filename ? `/static/assets/${filename}` : null;
 }
