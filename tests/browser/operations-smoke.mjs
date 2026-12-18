@@ -388,6 +388,7 @@ try {
       await row(labels.screen)
         .getByRole("button", { name: "Create layout version", exact: true })
         .click();
+      await dialog().getByLabel("Seating plan", { exact: true }).selectOption("custom");
       await dialog().getByLabel("Number of rows", { exact: true }).fill("4");
       await dialog()
         .getByLabel("Seats per aisle segment", { exact: true })
