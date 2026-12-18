@@ -2,12 +2,15 @@ import { mountConversation } from "./assistant.js";
 import { icon } from "./ui.js";
 import { getLanguage, onLanguage } from "./locale.js";
 
+// 访客可看到入口和登录提示。是否能调用聊天接口由服务器再次检查。
 export function canShowAssistantEntry(user) {
+  // !user 在未登录时为真。登录后只给 CUSTOMER 返回真，员工和管理员的入口会被隐藏。
   return !user || user.role === "CUSTOMER";
 }
 
 // One instance lives beside <main>, so page changes never discard the conversation or draft.
 // Nothing is persisted in browser storage except the existing language preference.
+// 悬浮助手放在主内容区域之外，切换影片页和选座页不会丢失当前对话。
 export function createAssistantWidget(api) {
   const host = document.createElement("aside");
   host.id = "assistant-widget";
@@ -48,15 +51,18 @@ export function createAssistantWidget(api) {
   }
   compact.addEventListener("change", accessibility);
 
+  // 收起窗口只改变可见性，重新打开可以继续聊天。
   function close(restoreFocus = true) {
     if (!opened) return;
     opened = false;
     panel.hidden = true;
     host.classList.remove("is-open");
     document.body.classList.remove("ai-widget-open");
+    // aria-expanded 向读屏软件同步折叠状态，避免视觉面板关闭后仍被读成已展开。
     launcher.setAttribute("aria-expanded", "false");
     accessibility();
     labels();
+    // 原焦点所在元素可能已随路由切换被移除，此时让键盘焦点回到悬浮球。
     if (restoreFocus) (previousFocus?.isConnected ? previousFocus : launcher).focus({ preventScroll: true });
   }
 
@@ -71,7 +77,9 @@ export function createAssistantWidget(api) {
     if (opened) panel.querySelector("a").focus();
   }
 
+  // 首次展开时才创建会话组件，访客在这里转到登录引导。
   async function mount() {
+    // 游客在此提前返回，不创建聊天会话。服务端还会独立验证请求身份。
     if (api.userId === "guest") { loginPrompt(); return; }
     mounted = true;
     const active = new AbortController();
@@ -80,11 +88,13 @@ export function createAssistantWidget(api) {
     results.className = "ai-widget-results";
     results.setAttribute("aria-live", "polite");
     results.hidden = true;
+    // 把关闭、重试、收到新回复等界面行为交给悬浮窗处理，聊天逻辑由 mountConversation 复用。
     await mountConversation({
       api, root: panel, floating: true, controller: active,
       isOpen: () => opened,
       onClose: () => close(),
       onLoginRequired: loginPrompt,
+      // 如果回复到达时用户已收起面板，只显示未读标记，不强制重新打开。
       onReply: () => { if (!opened) unread.hidden = false; },
       onRetry: () => { active.abort(); mount(); },
     }, panel, results);
@@ -118,8 +128,10 @@ export function createAssistantWidget(api) {
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }
   });
+  // 点击推荐卡片时收起悬浮窗，让主页面负责进入选座或订单详情。
   panel.addEventListener("click", (event) => {
     // Navigation leaves the conversation available in the orb; no route is loaded inside the panel.
+    // 用事件委托找到卡片内部的站内链接，普通点击时收起悬浮层，让目标页面可见。
     const link = event.target.closest("a[href^='#/']");
     if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) close(false);
   });
@@ -133,8 +145,10 @@ export function createAssistantWidget(api) {
 
   return {
     open,
+    // 退出或切换账号时中止旧请求并清空面板，避免下一位顾客看到之前的订单和草稿。
     syncIdentity(user) {
       const hidden = !canShowAssistantEntry(user);
+      // 同一账号正常换页无需清理。身份或可见性改变时终止旧请求并清空面板。
       if (identity === api.userId && host.hidden === hidden) return;
       host.hidden = hidden;
       identity = api.userId;
