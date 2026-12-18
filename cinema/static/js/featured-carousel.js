@@ -1,5 +1,5 @@
 // Local presentation state only. Routing owns and disposes each carousel instance.
-// 首页轮播只绑定在当前页面内，离开页面时由外层调用清理函数。
+// Bind the home page carousel to this page only. The caller runs the cleanup function when the user leaves.
 export function bindFeaturedCarousel(root, {
   interval = 6000, doc = document, motion = window.matchMedia('(prefers-reduced-motion: reduce)'),
   later = setTimeout, cancel = clearTimeout,
@@ -12,30 +12,30 @@ export function bindFeaturedCarousel(root, {
   let current = Math.max(0, slides.indexOf(carousel.querySelector('[data-featured-slide].is-active')));
   let timer, stopped = false, hovered = false, focused = false;
   let paused = motion.matches;
-  // 鼠标悬停、键盘焦点在轮播内或标签页不可见时暂停自动切换。
+  // Pause autoplay on hover, while focus is inside the carousel or when the tab is hidden.
   function schedule() {
-    // 每次重新安排轮播都先撤销上一个计时器，避免快速切换时同时触发多次翻页。
+    // Cancel the previous timer before scheduling another so rapid navigation cannot trigger multiple advances.
     cancel(timer);
-    // 只有存在多张卡片且页面可见才自动播放，鼠标停留和键盘聚焦期间也暂停。
+    // Autoplay requires multiple slides and a visible page. Hovering or focusing within the carousel pauses it.
     if (!stopped && slides.length > 1 && !paused && !hovered && !focused && !doc.hidden) {
       timer = later(() => show(current + 1), interval);
     }
   }
-  // 按循环顺序选择当前影片，同时更新幻灯片和对应的导航状态。
+  // Cycle through the films and update the slides and navigation state together.
   function show(index) {
     if (stopped) return;
-    // 加上总张数后再取余，从第一张往前会回到最后一张，从末张往后回到第一张。
+    // Add the slide count before taking the remainder so navigation wraps in both directions.
     current = (index + slides.length) % slides.length;
     slides.forEach((slide, i) => {
       const active = i === current;
       slide.classList.toggle('is-active', active);
       slide.setAttribute('aria-hidden', String(!active));
-      // inert 让非当前幻灯片里的链接退出键盘交互，避免焦点移动到看不见的位置。
+      // Mark inactive slides as inert to keep keyboard focus off hidden links.
       slide.inert = !active;
     });
     schedule();
   }
-  // 同步播放按钮和读屏提示，避免自动轮播持续打断读屏。
+  // Keep the playback button and live region in sync so autoplay does not repeatedly interrupt screen readers.
   function syncPause() {
     stage.setAttribute('aria-live', paused || focused || hovered ? 'polite' : 'off');
     const toggle = carousel.querySelector('[data-featured-action="pause"], [data-featured-action="play"]');
@@ -60,7 +60,7 @@ export function bindFeaturedCarousel(root, {
   const enter = () => { hovered = true; syncPause(); };
   const leave = () => { hovered = false; syncPause(); };
   const focus = () => { focused = true; syncPause(); };
-  // 检查焦点的去向。在轮播内部从一个按钮移到另一个按钮时仍保持暂停。
+  // Check where focus is moving. Keep autoplay paused when focus moves between carousel buttons.
   const blur = event => { focused = carousel.contains(event.relatedTarget); syncPause(); };
   const visibility = () => schedule();
   const preference = () => { paused = motion.matches; syncPause(); };
@@ -70,7 +70,7 @@ export function bindFeaturedCarousel(root, {
   motion.addEventListener('change', preference);
   syncPause();
   return () => {
-    // 停止定时器并解绑监听，页面重新挂载后只留下新实例接收事件。
+    // Cancel the timer and remove listeners so only the new instance handles events after a remount.
     stopped = true;
     cancel(timer);
     Object.entries(handlers).forEach(([type, handler]) => carousel.removeEventListener(type, handler));
